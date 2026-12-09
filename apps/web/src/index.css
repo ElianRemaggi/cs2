@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #f5a524;
+  --font-sans: "Inter", system-ui, sans-serif;
+}

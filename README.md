@@ -1,47 +1,43 @@
-# Archivo visual de CS2
+# Remeras CS2
 
-Desde esta carpeta ejecutá `npm start` y abrí [la galería local](http://127.0.0.1:4173). Requiere Node.js 20 o superior y funciona sin instalar paquetes.
+Tienda de remeras personalizadas con imágenes de Counter-Strike 2. El cliente elige prenda, color y talle, pega imágenes de la galería en frente, espalda y mangas (editor 3D), paga con Mercado Pago y el admin recibe los archivos listos para imprimir.
 
-`npm run repos` clona las cuatro fuentes en la carpeta superior. Requiere Git y acceso a GitHub. Recargá la página después de clonar o generar datos locales.
+Estado: **fase 1 (base)** — índice de imágenes, galería, productos y rangos de impresión de ejemplo, login de admin.
 
-## Docker Compose
+## Estructura
 
-Necesitás Docker con Compose y el proyecto en la misma carpeta que los cuatro clones. Si ya tenés los repositorios al lado de `galeria-cs2`, pasá directamente al comando de arranque. Si estás replicando la instalación desde cero, copiá `galeria-cs2` a la carpeta de trabajo y cloná los repositorios ahí mismo.
-
-Para instalar desde `galeria-cs2.bundle`, transferí el archivo al servidor y clonalo desde la carpeta de trabajo con `git clone /ruta/galeria-cs2.bundle galeria-cs2`.
-
-```sh
-git clone --depth 1 https://github.com/ByMykel/CSGO-API.git
-git clone --depth 1 https://github.com/ByMykel/counter-strike-image-tracker.git
-git clone --depth 1 https://github.com/somespecialone/cs2-items-schema.git
-git clone --depth 1 https://github.com/heapyxyz/items-parser.git
+```
+apps/api         Express 5 + Prisma 7 (Postgres). Índice de imágenes, proxy/caché, catálogo, admin
+apps/web         React 19 + Vite + Tailwind 4
+packages/shared  Esquemas zod del diseño, cálculo de precio y conversión cm↔px (front y back)
+scripts/         clone-repos.js: clona las fuentes de datos en la carpeta superior
 ```
 
-Desde esa carpeta de trabajo, levantá la galería y abrí [http://127.0.0.1:4174](http://127.0.0.1:4174).
+Las imágenes salen de [CSGO-API](https://github.com/ByMykel/CSGO-API) (nombres, rareza, URL) y de [counter-strike-image-tracker](https://github.com/ByMykel/counter-strike-image-tracker) (archivos locales). Al arrancar, la API indexa ambos en la tabla `source_images`. Cada imagen se sirve desde `/api/images/:id/file` en PNG; las remotas se descargan una vez y quedan en caché en `STORAGE_DIR`.
+
+## Desarrollo
+
+Requiere Node.js 24+ y Docker.
 
 ```sh
-cd galeria-cs2
-docker compose up --build -d
-docker compose ps
+npm run repos          # clona CSGO-API y el rastreador al lado del proyecto
+npm install
+npm run db:up          # Postgres de desarrollo en 127.0.0.1:5434
+cp apps/api/.env.example apps/api/.env
+npm run db:migrate -w @remeras/api
+npm run db:seed -w @remeras/api
+npm run dev            # API :4100, web http://localhost:5175
+npm test               # tests de packages/shared
 ```
 
-La imagen ejecuta Node.js 24. Compose monta los datos en modo de solo lectura y publica el puerto únicamente en la interfaz local. El puerto 4174 permite usar Docker junto con el servidor de desarrollo del puerto 4173. Si necesitás cambiarlo, definí `GALERIA_PORT` en el entorno o en un archivo `.env` al lado de `compose.yaml`. [Imagen oficial de Node.js](https://hub.docker.com/_/node) · [Montajes de Docker Compose](https://docs.docker.com/reference/compose-file/services/#volumes).
-
-Si Docker corre en otro servidor, ejecutá `ssh -N -L 4174:127.0.0.1:4174 usuario@servidor` desde tu equipo y abrí la misma URL mientras esté activo el túnel.
-
-La vista inicial **Todo** reúne todas las fuentes. Podés comprobar los montajes abriendo [el inventario de archivos](http://127.0.0.1:4174/local.json). Si cambiás los datos de los clones, recargá el navegador. Para aplicar cambios en el código, repetí `docker compose up --build -d`.
+## Producción
 
 ```sh
-docker compose logs -f galeria
-docker compose down
+cp .env.example .env   # completar secretos, admin y túnel
+docker compose up -d --build
+docker compose logs -f app
 ```
 
-## Fuentes
+Compose levanta `db`, `app` (API + web en el puerto 3000, publicado solo en `127.0.0.1:${APP_PORT}`) y `cloudflared`, que publica la app en el dominio del túnel. Al arrancar, la app aplica migraciones y un seed idempotente (admin, rangos de impresión y productos de ejemplo).
 
-- **Catálogo de ítems.** Lee los JSON en `CSGO-API/public/api/en/` o en el índice público. Seleccioná una categoría para buscar dentro de ella.
-- **Rastreador.** Lee `counter-strike-image-tracker/static/images.json` o su versión pública. **Archivos locales** muestra los archivos de imagen presentes bajo `static/`, incluidos PNG, WebP y SVG. El catálogo, el rastreador y el esquema prefieren los archivos locales cuando hay una coincidencia.
-- **CS2 Items Schema.** Busca imágenes directas y cruza ítems con el catálogo por identificadores de pintura y arma o por nombre cuando la imagen es inequívoca.
-- **Items Parser.** Usa los JSON de `items-parser/output/` cuando están disponibles. Si esa carpeta está vacía, lee las rutas de imagen y los nombres de los archivos de CS2 y CS:GO incluidos en el clon. Busca las imágenes correspondientes en el rastreador y en los archivos locales.
-- **Importación.** Acepta JSON con objetos que tengan `name` e `image`, o mapas de rutas a URLs como el índice del rastreador. Los archivos se procesan en el navegador.
-
-Las imágenes con URL externa requieren acceso a su servidor de origen. La interfaz muestra un estado de error cuando una imagen no se puede cargar.
+Los precios y las zonas de los productos de ejemplo son provisorios: se reemplazan por los reales desde el admin (fase 5).

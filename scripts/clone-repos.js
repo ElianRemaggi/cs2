@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const root = new URL('../', import.meta.url);
+const root = new URL('../../', import.meta.url);
 for (const repo of ['ByMykel/CSGO-API', 'ByMykel/counter-strike-image-tracker', 'somespecialone/cs2-items-schema', 'heapyxyz/items-parser']) {
   const name = repo.split('/').pop();
   if (existsSync(new URL(name + '/.git', root))) continue;

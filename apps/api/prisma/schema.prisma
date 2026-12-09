@@ -1,0 +1,181 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Imagen de la galería CS2 que se puede estampar (índice generado desde los repos clonados)
+model SourceImage {
+  /// "<categoría>/<id de CSGO-API>"
+  id         String   @id
+  name       String
+  category   String
+  rarity     String?
+  color      String?
+  /// Ruta relativa dentro del repo counter-strike-image-tracker/static si existe localmente
+  localPath  String?  @map("local_path")
+  remoteUrl  String?  @map("remote_url")
+  /// Se completan al servir la imagen por primera vez
+  width      Int?
+  height     Int?
+  active     Boolean  @default(true)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("source_images")
+}
+
+/// Modelo de prenda (remera, oversize, buzo…)
+model Product {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique
+  name        String
+  description String?
+  /// Precio base en ARS (sin estampas)
+  basePrice   Int      @map("base_price")
+  /// Modelo 3D (.glb) servido por la app
+  modelUrl    String?  @map("model_url")
+  sizes       String[]
+  /// [{ name, hex }]
+  colors      Json
+  /// Zonas imprimibles: ver productZonesSchema en shared
+  zones       Json
+  /// Para cotizar envíos
+  weightGrams Int      @default(250) @map("weight_grams")
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  designs     Design[]
+  orderItems  OrderItem[]
+
+  @@map("products")
+}
+
+/// Rango de tamaño de impresión (A6, A5, A4, A3…) con su precio
+model PrintTier {
+  id        Int    @id @default(autoincrement())
+  code      String @unique
+  name      String
+  maxSideCm Float  @map("max_side_cm")
+  price     Int
+
+  @@map("print_tiers")
+}
+
+/// Diseño guardado; los del catálogo los arma el admin
+model Design {
+  id        Int      @id @default(autoincrement())
+  productId Int      @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id])
+  name      String?
+  /// designSchema de shared
+  data      Json
+  isCatalog Boolean  @default(false) @map("is_catalog")
+  published Boolean  @default(false)
+  /// Imagen de vista previa (ruta en storage)
+  preview   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([isCatalog, published])
+  @@map("designs")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Order {
+  id            Int         @id @default(autoincrement())
+  /// Token secreto para la página de seguimiento del cliente
+  trackingToken String      @unique @map("tracking_token")
+  status        OrderStatus @default(PENDING_PAYMENT)
+  customerName  String      @map("customer_name")
+  email         String
+  phone         String
+  /// { method: "branch" | "home" | "fixed", address…, branchId… }
+  shipping      Json
+  shippingCost  Int         @map("shipping_cost")
+  itemsTotal    Int         @map("items_total")
+  total         Int
+  mpPreferenceId String?    @map("mp_preference_id")
+  mpPaymentId   String?     @map("mp_payment_id")
+  trackingCode  String?     @map("tracking_code")
+  notes         String?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  paidAt        DateTime?   @map("paid_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  items         OrderItem[]
+
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         Int         @id @default(autoincrement())
+  orderId    Int         @map("order_id")
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  Int         @map("product_id")
+  product    Product     @relation(fields: [productId], references: [id])
+  /// Copia del diseño al momento de comprar
+  design     Json
+  size       String
+  quantity   Int
+  /// PriceBreakdown de shared
+  price      Json
+  unitPrice  Int         @map("unit_price")
+  printFiles PrintFile[]
+
+  @@map("order_items")
+}
+
+enum PrintFileKind {
+  LAYER
+  MOCKUP
+}
+
+enum PrintFileStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+/// Archivos que genera el worker: PNG por capa listo para imprimir y mockups
+model PrintFile {
+  id          Int             @id @default(autoincrement())
+  orderItemId Int             @map("order_item_id")
+  orderItem   OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  kind        PrintFileKind
+  layerId     String?         @map("layer_id")
+  zone        String?
+  status      PrintFileStatus @default(PENDING)
+  path        String?
+  widthPx     Int?            @map("width_px")
+  heightPx    Int?            @map("height_px")
+  widthCm     Float?          @map("width_cm")
+  heightCm    Float?          @map("height_cm")
+  dpi         Int?
+  upscale     Int?
+  error       String?
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  @@map("print_files")
+}
+
+model AdminUser {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("admin_users")
+}

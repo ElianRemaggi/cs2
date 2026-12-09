@@ -1,0 +1,67 @@
+import { Navigate } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ZONE_LABELS, ZONES } from "@remeras/shared";
+import { api, money, type PrintTier, type Product } from "../lib/api";
+import { useAdmin } from "../lib/admin";
+
+export function AdminPage() {
+  const admin = useAdmin();
+  const queryClient = useQueryClient();
+  const products = useQuery({ queryKey: ["products"], queryFn: () => api<Product[]>("/products"), enabled: !!admin.data });
+  const tiers = useQuery({ queryKey: ["print-tiers"], queryFn: () => api<PrintTier[]>("/print-tiers"), enabled: !!admin.data });
+  const logout = useMutation({
+    mutationFn: () => api("/auth/logout", { method: "POST" }),
+    onSuccess: () => queryClient.setQueryData(["admin-me"], null),
+  });
+
+  if (admin.isLoading) return <p className="text-zinc-400">Cargando…</p>;
+  if (!admin.data) return <Navigate to="/admin/login" replace />;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Panel de administración</h1>
+          <p className="text-sm text-zinc-400">{admin.data.email}</p>
+        </div>
+        <button onClick={() => logout.mutate()} className="rounded border border-zinc-700 px-3 py-1.5 text-sm">Salir</button>
+      </div>
+
+      <section className="rounded-lg border border-zinc-800 p-4">
+        <h2 className="mb-1 font-semibold">Pedidos</h2>
+        <p className="text-sm text-zinc-400">Todavía no hay pedidos: el carrito y el pago con Mercado Pago llegan en la fase 3.</p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Productos</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          {products.data?.map((p) => (
+            <article key={p.id} className="space-y-2 rounded-lg border border-zinc-800 p-4 text-sm">
+              <div className="flex justify-between"><strong>{p.name}</strong><span>{money(p.basePrice)}</span></div>
+              <p className="text-zinc-400">Talles: {p.sizes.join(", ")}</p>
+              <div className="flex flex-wrap gap-1">
+                {p.colors.map((c) => <span key={c.hex} title={c.name} className="h-5 w-5 rounded-full border border-zinc-700" style={{ backgroundColor: c.hex }} />)}
+              </div>
+              <ul className="text-zinc-400">
+                {ZONES.map((z) => p.zones[z] && <li key={z}>{ZONE_LABELS[z]}: {p.zones[z]!.widthCm} × {p.zones[z]!.heightCm} cm</li>)}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Rangos de impresión</h2>
+        <table className="w-full max-w-lg text-sm">
+          <thead className="text-left text-zinc-400"><tr><th className="py-1">Rango</th><th>Lado máximo</th><th className="text-right">Precio</th></tr></thead>
+          <tbody>
+            {tiers.data?.map((t) => (
+              <tr key={t.code} className="border-t border-zinc-800"><td className="py-1.5">{t.name}</td><td>{t.maxSideCm} cm</td><td className="text-right">{money(t.price)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-xs text-zinc-500">Precios y zonas de ejemplo. La edición desde este panel llega en la fase 5.</p>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import {
+  priceItem, printQuality, tierFor, ZONE_LABELS, ZONES,
+  type DesignLayer, type PrintQuality, type ZoneId,
+} from "@remeras/shared";
+import { ShirtViewer } from "../components/ShirtViewer";
+import { ZoneEditor } from "../components/ZoneEditor";
+import { ImagePicker } from "../components/ImagePicker";
+import { api, imageUrl, money, type ImageSummary, type PrintTier, type Product } from "../lib/api";
+import { fitLayer, newLayer, useDraft } from "../lib/design";
+import { loadImage, useImages } from "../lib/images";
+
+const MAX_LAYERS = 20;
+const QUALITY: Record<PrintQuality, { label: string; className: string; hint: string }> = {
+  ok: { label: "Buena calidad", className: "text-emerald-400", hint: "La imagen tiene resolución suficiente para este tamaño." },
+  upscale: { label: "Se mejora con IA", className: "text-sky-400", hint: "La escalamos con IA antes de imprimir." },
+  low: { label: "Calidad baja", className: "text-amber-400", hint: "Muy agrandada: aun escalada con IA puede verse pixelada. Achicala para mejorar." },
+};
+
+export function DesignPage() {
+  const { slug = "" } = useParams();
+  const products = useQuery({ queryKey: ["products"], queryFn: () => api<Product[]>("/products") });
+  const tiers = useQuery({ queryKey: ["print-tiers"], queryFn: () => api<PrintTier[]>("/print-tiers") });
+  const product = products.data?.find((p) => p.slug === slug) ?? products.data?.[0];
+
+  if (products.isLoading || tiers.isLoading) return <p className="text-zinc-400">Cargando…</p>;
+  if (products.isError || tiers.isError) return <p className="text-red-400">No se pudo cargar el editor. Probá recargar la página.</p>;
+  if (!product) return <p className="text-zinc-400">No hay productos disponibles.</p>;
+  return <Editor key={product.id} product={product} products={products.data!} tiers={tiers.data!} />;
+}
+
+function Editor({ product, products, tiers }: { product: Product; products: Product[]; tiers: PrintTier[] }) {
+  const draft = useDraft(product.id);
+  const zones = ZONES.filter((z) => product.zones[z]);
+  const [zone, setZone] = useState<ZoneId>(zones[0]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [size, setSize] = useState<string>();
+  const [showZones, setShowZones] = useState(true);
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string>();
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  const color = product.colors.find((c) => c.hex === draft.color) ?? product.colors[0];
+  const spec = product.zones[zone]!;
+  const layers = draft.layers.filter((l) => product.zones[l.zone]);
+  const zoneLayers = layers.filter((l) => l.zone === zone);
+  const images = useImages(layers.map((l) => l.imageId));
+  const meta = useQueries({
+    queries: [...new Set(layers.map((l) => l.imageId))].map((id) => ({
+      queryKey: ["image", id],
+      queryFn: () => api<ImageSummary>(`/images/${encodeURIComponent(id)}`),
+      staleTime: Infinity,
+    })),
+  });
+  const names = new Map(meta.flatMap((q) => (q.data ? [[q.data.id, q.data.name] as const] : [])));
+  const price = priceItem(product.basePrice, layers, tiers);
+
+  useEffect(() => {
+    if (picking) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [picking]);
+
+  function update(layer: DesignLayer) {
+    const fitted = fitLayer(layer, product.zones[layer.zone]!, tiers);
+    draft.setLayers((all) => all.map((l) => (l.id === layer.id ? fitted : l)));
+  }
+
+  function remove(id: string) {
+    draft.setLayers((all) => all.filter((l) => l.id !== id));
+    if (selectedId === id) setSelectedId(undefined);
+  }
+
+  function reorder(id: string, step: -1 | 1) {
+    draft.setLayers((all) => {
+      const i = all.findIndex((l) => l.id === id);
+      const j = i + step;
+      if (i < 0 || j < 0 || j >= all.length) return all;
+      const copy = [...all];
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+      return copy;
+    });
+  }
+
+  async function add(image: ImageSummary) {
+    setPicking(false);
+    setError(undefined);
+    if (layers.length >= MAX_LAYERS) return setError(`Máximo ${MAX_LAYERS} imágenes por prenda.`);
+    try {
+      const img = await loadImage(image.id);
+      const layer = newLayer(image.id, zone, spec, img, tiers);
+      draft.setLayers((all) => [...all, layer]);
+      setSelectedId(layer.id);
+    } catch {
+      setError("No se pudo cargar esa imagen. Probá con otra.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        {products.map((p) => (
+          <Link
+            key={p.slug}
+            to={`/disenar/${p.slug}`}
+            className={`rounded-full border px-3 py-1 text-sm ${p.id === product.id ? "border-accent text-accent" : "border-zinc-700 text-zinc-300"}`}
+          >
+            {p.name}
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1fr_1fr_320px] lg:grid-cols-2">
+        {/* Vista 3D */}
+        <div className="h-[60vh] min-h-96 overflow-hidden rounded-lg border border-zinc-800">
+          {product.modelUrl ? (
+            <ShirtViewer url={product.modelUrl} color={color.hex} zones={product.zones} showZones={showZones}
+              layers={layers} images={images} activeZone={zone} />
+          ) : (
+            <p className="p-6 text-zinc-400">Este producto todavía no tiene modelo 3D.</p>
+          )}
+        </div>
+
+        {/* Editor de la zona */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Zona de impresión">
+            {zones.map((z) => {
+              const count = layers.filter((l) => l.zone === z).length;
+              return (
+                <button
+                  key={z}
+                  role="tab"
+                  aria-selected={z === zone}
+                  onClick={() => { setZone(z); setSelectedId(undefined); }}
+                  className={`rounded px-3 py-1.5 text-sm ${z === zone ? "bg-accent font-semibold text-zinc-950" : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"}`}
+                >
+                  {ZONE_LABELS[z]}{count ? ` (${count})` : ""}
+                </button>
+              );
+            })}
+          </div>
+          <ZoneEditor
+            spec={spec}
+            color={color.hex}
+            layers={zoneLayers}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onChange={update}
+            onRemove={remove}
+          />
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-zinc-500">Área imprimible {spec.widthCm} × {spec.heightCm} cm. Arrastrá para mover, la esquina escala y el punto rota.</p>
+            <button onClick={() => setPicking(true)} className="shrink-0 rounded bg-accent px-3 py-2 text-sm font-semibold text-zinc-950">
+              + Agregar sticker
+            </button>
+          </div>
+          {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+        </section>
+
+        {/* Opciones y precio */}
+        <aside className="space-y-5 lg:col-span-2 xl:col-span-1">
+          <div>
+            <h1 className="text-2xl font-bold">{product.name}</h1>
+            <p className="text-sm text-zinc-400">Base {money(product.basePrice)}</p>
+          </div>
+          <section>
+            <h2 className="mb-2 text-sm font-medium text-zinc-300">Color: {color.name}</h2>
+            <div className="flex flex-wrap gap-2">
+              {product.colors.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.name}
+                  aria-label={c.name}
+                  aria-pressed={c.hex === color.hex}
+                  onClick={() => draft.setColor(c.hex)}
+                  className={`h-8 w-8 rounded-full border-2 ${c.hex === color.hex ? "border-accent ring-2 ring-accent/40" : "border-zinc-700"}`}
+                  style={{ backgroundColor: c.hex }}
+                />
+              ))}
+            </div>
+          </section>
+          <section>
+            <h2 className="mb-2 text-sm font-medium text-zinc-300">Talle</h2>
+            <div className="flex flex-wrap gap-2">
+              {product.sizes.map((s) => (
+                <button key={s} type="button" aria-pressed={s === size} onClick={() => setSize(s)}
+                  className={`min-w-11 rounded border px-3 py-1.5 text-sm ${s === size ? "border-accent text-accent" : "border-zinc-700"}`}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </section>
+          <label className="flex items-center gap-2 text-sm text-zinc-300">
+            <input type="checkbox" checked={showZones} onChange={(e) => setShowZones(e.target.checked)} />
+            Mostrar áreas de impresión
+          </label>
+
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium text-zinc-300">Stickers ({layers.length})</h2>
+            {!layers.length && <p className="text-sm text-zinc-500">Elegí una zona y tocá “Agregar sticker”.</p>}
+            <ul className="space-y-2">
+              {layers.map((layer, index) => {
+                const img = images.get(layer.imageId);
+                const quality = img ? QUALITY[printQuality(img.naturalWidth, layer.widthCm)] : undefined;
+                const tier = tierFor(layer, tiers);
+                const selected = layer.id === selectedId;
+                return (
+                  <li
+                    key={layer.id}
+                    className={`flex gap-2 rounded border p-2 text-xs ${selected ? "border-accent" : "border-zinc-800"}`}
+                    onClick={() => { setZone(layer.zone); setSelectedId(layer.id); }}
+                  >
+                    <img src={imageUrl(layer.imageId)} alt="" className="h-12 w-12 shrink-0 rounded bg-zinc-800 object-contain" />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="truncate font-medium">{names.get(layer.imageId) ?? "Imagen"}</p>
+                      <p className="text-zinc-400">
+                        {ZONE_LABELS[layer.zone]} · {layer.widthCm.toLocaleString("es-AR")} × {layer.heightCm.toLocaleString("es-AR")} cm
+                      </p>
+                      <p>
+                        <span className="text-zinc-300">{tier?.name ?? "—"}</span>
+                        {tier && <span className="text-zinc-400"> · {money(tier.price)}</span>}
+                      </p>
+                      {quality && <p className={quality.className} title={quality.hint}>{quality.label}</p>}
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <button aria-label="Quitar" title="Quitar" onClick={(e) => { e.stopPropagation(); remove(layer.id); }}
+                        className="rounded px-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400">✕</button>
+                      <button aria-label="Traer adelante" title="Traer adelante" disabled={index === layers.length - 1}
+                        onClick={(e) => { e.stopPropagation(); reorder(layer.id, 1); }}
+                        className="rounded px-1.5 text-zinc-400 hover:bg-zinc-800 disabled:opacity-30">↑</button>
+                      <button aria-label="Llevar atrás" title="Llevar atrás" disabled={index === 0}
+                        onClick={(e) => { e.stopPropagation(); reorder(layer.id, -1); }}
+                        className="rounded px-1.5 text-zinc-400 hover:bg-zinc-800 disabled:opacity-30">↓</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="space-y-1 rounded-lg border border-zinc-800 p-3 text-sm">
+            <div className="flex justify-between text-zinc-400"><span>Prenda</span><span>{money(price.base)}</span></div>
+            <div className="flex justify-between text-zinc-400"><span>Estampas ({price.lines.length})</span><span>{money(price.unit - price.base)}</span></div>
+            <div className="flex justify-between border-t border-zinc-800 pt-1 text-base font-semibold"><span>Total</span><span>{money(price.unit)}</span></div>
+            <button disabled title="El carrito llega en la próxima fase" className="mt-2 w-full rounded bg-zinc-800 px-3 py-2 text-zinc-500">
+              Agregar al carrito (próximamente)
+            </button>
+          </section>
+        </aside>
+      </div>
+
+      <dialog
+        ref={dialog}
+        onClose={() => setPicking(false)}
+        className="m-auto w-[min(960px,95vw)] rounded-lg border border-zinc-700 bg-zinc-950 p-0 text-zinc-100 backdrop:bg-black/70"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <h2 className="font-semibold">Agregar a {ZONE_LABELS[zone].toLowerCase()}</h2>
+          <button onClick={() => setPicking(false)} className="rounded px-2 py-1 text-zinc-400 hover:bg-zinc-800">Cerrar</button>
+        </div>
+        <div className="max-h-[75vh] overflow-y-auto p-4">
+          {picking && <ImagePicker onPick={add} initialCategory="stickers" compact />}
+        </div>
+      </dialog>
+    </div>
+  );
+}
