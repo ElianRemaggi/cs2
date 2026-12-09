@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Archivo CS2 | Galería de imágenes</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="shell top"><span class="brand"><b>CS<span>2</span></b> Archivo visual</span><a href="#fuentes">Fuentes</a></div></header>
+  <main class="shell">
+    <section class="hero"><h1>Galería de imágenes<span>.</span></h1><p>Explorá el catálogo de Counter-Strike 2 por nombre, categoría o ruta del recurso.</p></section>
+    <section aria-label="Explorar imágenes">
+      <div class="filters">
+        <label>Buscar<input id="search" type="search" placeholder="Ej. AK-47, Titan, Chroma…"></label>
+        <label>Origen<select id="source">
+          <option value="global">Todo</option>
+          <option value="api">Catálogo de ítems</option><option value="tracker">Rastreador de imágenes</option>
+          <option value="imagenes">Archivos locales</option><option value="schema">CS2 Items Schema</option>
+          <option value="parser">Items Parser</option><option value="import">JSON importado</option>
+        </select></label>
+        <label>Categoría<select id="category"></select></label>
+        <label>Orden<select id="sort"><option value="default">Orden de origen</option><option value="az">Nombre A–Z</option><option value="za">Nombre Z–A</option></select></label>
+      </div>
+      <div class="results"><p id="status" role="status"></p><button id="retry" hidden>Reintentar</button></div>
+      <div id="grid" class="grid"></div>
+      <nav class="pagination" aria-label="Páginas de resultados" hidden><button id="prev">Anterior</button><span id="page"></span><button id="next">Siguiente</button></nav>
+    </section>
+    <footer id="fuentes">
+      <h2>Fuentes</h2>
+      <div class="links"><a href="https://github.com/ByMykel/CSGO-API">CSGO-API</a><a href="https://github.com/ByMykel/counter-strike-image-tracker">Image Tracker</a><a href="https://github.com/somespecialone/cs2-items-schema">CS2 Items Schema</a><a href="https://github.com/heapyxyz/items-parser">Items Parser</a></div>
+      <label class="import">Importar índices JSON<input id="files" type="file" accept=".json,application/json" multiple></label>
+      <p id="import-status" role="status"></p>
+    </footer>
+  </main>
+  <dialog id="detail"><form method="dialog"><button autofocus aria-label="Cerrar detalle">Cerrar</button></form>
+    <div id="detail-image"></div><p id="detail-type"></p><h2 id="detail-name"></h2><p id="detail-description"></p><a id="original" target="_blank" rel="noopener">Abrir imagen original</a>
+  </dialog>
+</body>
+</html>

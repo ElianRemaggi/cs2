@@ -1,0 +1,1 @@
+{"name":"galeria-cs2","private":true,"type":"module","scripts":{"start":"node server.js","repos":"node clone.js"}}

@@ -1,0 +1,30 @@
+services:
+  galeria:
+    build: .
+    ports:
+      - "127.0.0.1:${GALERIA_PORT:-4174}:4173"
+    volumes:
+      - type: bind
+        source: ../CSGO-API/public/api
+        target: /workspace/CSGO-API/public/api
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../counter-strike-image-tracker/static
+        target: /workspace/counter-strike-image-tracker/static
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../cs2-items-schema/schemas
+        target: /workspace/cs2-items-schema/schemas
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../items-parser
+        target: /workspace/items-parser
+        read_only: true
+        bind:
+          create_host_path: false
