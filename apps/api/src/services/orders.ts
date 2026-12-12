@@ -1,12 +1,35 @@
 import { randomBytes } from "node:crypto";
 import {
   layerFits, priceItem, productColorSchema, productZonesSchema,
-  type CheckoutInput, type PriceBreakdown,
+  type CheckoutInput, type Design, type PriceBreakdown,
 } from "@remeras/shared";
 import { z } from "zod";
 import { prisma } from "../db";
 import { badRequest } from "../lib/http";
 import { shippingOptions } from "./shipping";
+
+type ProductRow = { colors: unknown; zones: unknown };
+
+/** Problema que impide fabricar el diseño con este producto, o null si está bien. */
+export function designProblem(design: Design, product: ProductRow, images: Set<string>): string | null {
+  const colors = z.array(productColorSchema).parse(product.colors);
+  const zones = productZonesSchema.parse(product.zones);
+  if (!colors.some((c) => c.hex.toLowerCase() === design.color.toLowerCase())) return "color no disponible";
+  if (!design.layers.length) return "la prenda no tiene ninguna imagen";
+  for (const layer of design.layers) {
+    const spec = zones[layer.zone];
+    if (!spec) return "zona de impresión no disponible";
+    if (!images.has(layer.imageId)) return "una de las imágenes ya no está disponible";
+    if (!layerFits(layer, spec)) return "una imagen se sale del área imprimible";
+  }
+  return null;
+}
+
+/** Ids de imágenes activas entre las pedidas. */
+export async function activeImages(ids: string[]) {
+  const rows = await prisma.sourceImage.findMany({ where: { id: { in: [...new Set(ids)] }, active: true }, select: { id: true } });
+  return new Set(rows.map((r) => r.id));
+}
 
 /**
  * Valida el carrito contra la base (productos, colores, talles, zonas, imágenes, tamaños)
@@ -20,25 +43,15 @@ export async function quoteCheckout(input: CheckoutInput) {
     shippingOptions(),
   ]);
   const imageIds = [...new Set(input.items.flatMap((i) => i.design.layers.map((l) => l.imageId)))];
-  const images = new Set(
-    (await prisma.sourceImage.findMany({ where: { id: { in: imageIds }, active: true }, select: { id: true } })).map((i) => i.id),
-  );
+  const images = await activeImages(imageIds);
 
   const items = input.items.map((item, index) => {
     const n = index + 1;
     const product = products.find((p) => p.id === item.design.productId);
     if (!product) throw badRequest(`Ítem ${n}: el producto ya no está disponible`);
-    const colors = z.array(productColorSchema).parse(product.colors);
-    const zones = productZonesSchema.parse(product.zones);
-    if (!colors.some((c) => c.hex.toLowerCase() === item.design.color.toLowerCase())) throw badRequest(`Ítem ${n}: color no disponible`);
+    const problem = designProblem(item.design, product, images);
+    if (problem) throw badRequest(`Ítem ${n}: ${problem}`);
     if (!product.sizes.includes(item.size)) throw badRequest(`Ítem ${n}: talle no disponible`);
-    if (!item.design.layers.length) throw badRequest(`Ítem ${n}: la prenda no tiene ninguna imagen`);
-    for (const layer of item.design.layers) {
-      const spec = zones[layer.zone];
-      if (!spec) throw badRequest(`Ítem ${n}: zona de impresión no disponible`);
-      if (!images.has(layer.imageId)) throw badRequest(`Ítem ${n}: una de las imágenes ya no está disponible`);
-      if (!layerFits(layer, spec)) throw badRequest(`Ítem ${n}: una imagen se sale del área imprimible`);
-    }
     const price: PriceBreakdown = priceItem(product.basePrice, item.design.layers, tiers, item.quantity);
     return { item, product, price };
   });

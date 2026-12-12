@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { flushSync } from "react-dom";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   priceItem, printQuality, tierFor, ZONE_LABELS, ZONES,
   type DesignLayer, type PrintQuality, type ZoneId,
@@ -13,6 +13,8 @@ import { api, imageUrl, money, type ImageSummary, type PrintTier, type Product }
 import { fitLayer, newLayer, useDraft } from "../lib/design";
 import { loadImage, useImages } from "../lib/images";
 import { cart } from "../lib/cart";
+import { useAdmin } from "../lib/admin";
+import { adminCatalog } from "../lib/catalog";
 
 const MAX_LAYERS = 20;
 const QUALITY: Record<PrintQuality, { label: string; className: string; hint: string }> = {
@@ -105,13 +107,13 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
   }
 
   /** Miniatura del render 3D actual, sin las guías de las zonas. */
-  async function snapshot() {
+  async function snapshot(maxSide = 320) {
     const canvas = glCanvas.current;
     if (!canvas) return undefined;
     flushSync(() => setCapturing(true));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const thumb = document.createElement("canvas");
-    const scale = 320 / Math.max(canvas.width, canvas.height);
+    const scale = Math.min(1, maxSide / Math.max(canvas.width, canvas.height));
     thumb.width = Math.round(canvas.width * scale);
     thumb.height = Math.round(canvas.height * scale);
     thumb.getContext("2d")!.drawImage(canvas, 0, 0, thumb.width, thumb.height);
@@ -303,6 +305,12 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
         </aside>
       </div>
 
+      <AdminCatalogBox
+        layers={layers}
+        design={{ productId: product.id, color: color.hex, layers }}
+        snapshot={() => snapshot(1000)}
+      />
+
       <dialog
         ref={dialog}
         onClose={() => setPicking(false)}
@@ -317,5 +325,68 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
         </div>
       </dialog>
     </div>
+  );
+}
+
+/** Solo para el admin: guarda el diseño actual en el catálogo o actualiza el que se está editando. */
+function AdminCatalogBox({ layers, design, snapshot }: {
+  layers: DesignLayer[];
+  design: { productId: number; color: string; layers: DesignLayer[] };
+  snapshot: () => Promise<string | undefined>;
+}) {
+  const admin = useAdmin();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const editingId = Number(params.get("catalogo")) || undefined;
+  const editing = useQuery({
+    queryKey: ["admin-catalog", editingId],
+    queryFn: () => adminCatalog.get(editingId!),
+    enabled: !!admin.data && !!editingId,
+  });
+  const [name, setName] = useState("");
+  const save = useMutation({
+    mutationFn: async () => {
+      const preview = await snapshot().catch(() => undefined);
+      return editingId
+        ? adminCatalog.update(editingId, { design, preview })
+        : adminCatalog.create({ name: name.trim(), design, preview });
+    },
+    onSuccess: (item) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-catalog"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-catalog-list"] });
+      queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      navigate(`/admin/catalogo/${item.id}`);
+    },
+  });
+
+  if (!admin.data) return null;
+  return (
+    <section className="space-y-2 rounded-lg border border-dashed border-accent/50 p-4 text-sm">
+      <h2 className="font-semibold text-accent">Admin · Catálogo</h2>
+      {editingId ? (
+        <p className="text-zinc-300">
+          Editando el diseño del catálogo <strong>{editing.data?.name ?? `#${editingId}`}</strong>.
+          Guardá para reemplazar el diseño y su vista 3D (las fotos no cambian).
+        </p>
+      ) : (
+        <label className="block space-y-1">
+          <span className="text-zinc-300">Nombre para el catálogo</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Ej: AWP Dragon Lore espalda"
+            className="w-full max-w-md rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5" />
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          onClick={() => save.mutate()}
+          disabled={save.isPending || !layers.length || (!editingId && name.trim().length < 2)}
+          className="rounded bg-accent px-3 py-2 font-semibold text-zinc-950 disabled:bg-zinc-800 disabled:text-zinc-500"
+        >
+          {save.isPending ? "Guardando…" : editingId ? "Guardar cambios" : "Guardar en el catálogo"}
+        </button>
+        {editingId && <Link to={`/admin/catalogo/${editingId}`} className="text-zinc-400 underline">Volver sin guardar</Link>}
+      </div>
+      {save.error && <p className="text-red-400" role="alert">{save.error.message}</p>}
+    </section>
   );
 }

@@ -19,6 +19,11 @@ function readDraft(productId: number): Draft {
   return { layers: [] };
 }
 
+/** Reemplaza el borrador del producto (p. ej. para personalizar una remera del catálogo). */
+export function writeDraft(productId: number, draft: Draft) {
+  localStorage.setItem(storageKey(productId), JSON.stringify(draft));
+}
+
 /** Borrador del diseño por producto, guardado en el navegador. */
 export function useDraft(productId: number) {
   const [draft, setDraft] = useState<Draft & { productId: number }>(() => ({ productId, ...readDraft(productId) }));

@@ -5,9 +5,11 @@ import { prisma, type Prisma } from "../db";
 import { notFound } from "../lib/http";
 import { requireAdmin } from "../middleware/auth";
 import { onOrderPaid } from "../services/orders";
+import { adminCatalogRouter } from "./admin-catalog";
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
+adminRouter.use("/catalog", adminCatalogRouter);
 
 const listSchema = z.object({
   status: z.enum(ORDER_STATUSES).optional(),

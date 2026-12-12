@@ -72,17 +72,37 @@ model Design {
   productId Int      @map("product_id")
   product   Product  @relation(fields: [productId], references: [id])
   name      String?
+  /// URL pública en el catálogo
+  slug        String?  @unique
+  description String?
   /// designSchema de shared
   data      Json
   isCatalog Boolean  @default(false) @map("is_catalog")
   published Boolean  @default(false)
-  /// Imagen de vista previa (ruta en storage)
+  /// Render 3D de vista previa (archivo en storage/catalog)
   preview   String?
+  sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+  photos    DesignPhoto[]
 
   @@index([isCatalog, published])
   @@map("designs")
+}
+
+/// Foto real de una remera del catálogo (archivo en storage/catalog)
+model DesignPhoto {
+  id        Int      @id @default(autoincrement())
+  designId  Int      @map("design_id")
+  design    Design   @relation(fields: [designId], references: [id], onDelete: Cascade)
+  file      String
+  width     Int
+  height    Int
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([designId])
+  @@map("design_photos")
 }
 
 enum OrderStatus {
