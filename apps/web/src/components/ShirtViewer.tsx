@@ -95,6 +95,10 @@ type ViewerProps = {
   images?: ReadonlyMap<string, HTMLImageElement>;
   /** Zona que se está editando: se resalta aunque las guías estén ocultas */
   activeZone?: ZoneId;
+  /** Recibe el canvas de WebGL (para sacar miniaturas) */
+  onCanvas?: (canvas: HTMLCanvasElement) => void;
+  /** Sin controles para girar: vistas de solo lectura */
+  interactive?: boolean;
 };
 
 const NO_LAYERS: readonly DesignLayer[] = [];
@@ -161,9 +165,14 @@ function Shirt({ url, color, zones, showZones, layers = NO_LAYERS, images = NO_I
   return <primitive object={model} />;
 }
 
-export function ShirtViewer(props: ViewerProps) {
+export function ShirtViewer({ onCanvas, interactive = true, ...props }: ViewerProps) {
   return (
-    <Canvas camera={{ position: [0, 0.05, 1.5], fov: 35 }} dpr={[1, 2]}>
+    <Canvas
+      camera={{ position: [0, 0.05, 1.5], fov: 35 }}
+      dpr={[1, 2]}
+      gl={{ preserveDrawingBuffer: !!onCanvas }}
+      onCreated={({ gl }) => onCanvas?.(gl.domElement)}
+    >
       <color attach="background" args={["#18181b"]} />
       <hemisphereLight args={["#ffffff", "#3f3f46", 1.1]} />
       <directionalLight position={[1.5, 2, 2]} intensity={1.6} />
@@ -174,7 +183,7 @@ export function ShirtViewer(props: ViewerProps) {
         </Center>
         <ContactShadows position={[0, -0.38, 0]} opacity={0.4} scale={2} blur={2.5} />
       </Suspense>
-      <OrbitControls enablePan={false} minDistance={0.7} maxDistance={2.5} />
+      <OrbitControls enablePan={false} enabled={interactive} minDistance={0.7} maxDistance={2.5} />
     </Canvas>
   );
 }

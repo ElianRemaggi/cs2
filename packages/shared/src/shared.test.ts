@@ -40,3 +40,15 @@ test("escalado y calidad", () => {
   assert.equal(printQuality(512, 29.7), "upscale");
   assert.equal(printQuality(128, 42), "low");
 });
+
+import { layerFits, rotatedBox } from "./index.ts";
+
+test("capa rotada dentro del área", () => {
+  const spec = { widthCm: 30, heightCm: 40, meshes: ["m"], uv: { u: 0, v: 0, width: 300, height: 400 } };
+  const l = { ...layer("a", 20, 10), x: 15, y: 20 };
+  assert.ok(layerFits(l, spec));
+  const box = rotatedBox({ ...l, rotation: 90 });
+  assert.ok(Math.abs(box.width - 10) < 1e-9 && Math.abs(box.height - 20) < 1e-9);
+  assert.ok(!layerFits({ ...l, x: 25 }, spec));
+  assert.ok(layerFits({ ...l, x: 25, rotation: 90 }, spec));
+});

@@ -1,0 +1,89 @@
+import { randomBytes } from "node:crypto";
+import {
+  layerFits, priceItem, productColorSchema, productZonesSchema,
+  type CheckoutInput, type PriceBreakdown,
+} from "@remeras/shared";
+import { z } from "zod";
+import { prisma } from "../db";
+import { badRequest } from "../lib/http";
+import { shippingOptions } from "./shipping";
+
+/**
+ * Valida el carrito contra la base (productos, colores, talles, zonas, imágenes, tamaños)
+ * y recalcula todos los precios: nunca se confía en lo que manda el navegador.
+ */
+export async function quoteCheckout(input: CheckoutInput) {
+  const productIds = [...new Set(input.items.map((i) => i.design.productId))];
+  const [products, tiers, options] = await Promise.all([
+    prisma.product.findMany({ where: { id: { in: productIds }, active: true } }),
+    prisma.printTier.findMany(),
+    shippingOptions(),
+  ]);
+  const imageIds = [...new Set(input.items.flatMap((i) => i.design.layers.map((l) => l.imageId)))];
+  const images = new Set(
+    (await prisma.sourceImage.findMany({ where: { id: { in: imageIds }, active: true }, select: { id: true } })).map((i) => i.id),
+  );
+
+  const items = input.items.map((item, index) => {
+    const n = index + 1;
+    const product = products.find((p) => p.id === item.design.productId);
+    if (!product) throw badRequest(`Ítem ${n}: el producto ya no está disponible`);
+    const colors = z.array(productColorSchema).parse(product.colors);
+    const zones = productZonesSchema.parse(product.zones);
+    if (!colors.some((c) => c.hex.toLowerCase() === item.design.color.toLowerCase())) throw badRequest(`Ítem ${n}: color no disponible`);
+    if (!product.sizes.includes(item.size)) throw badRequest(`Ítem ${n}: talle no disponible`);
+    if (!item.design.layers.length) throw badRequest(`Ítem ${n}: la prenda no tiene ninguna imagen`);
+    for (const layer of item.design.layers) {
+      const spec = zones[layer.zone];
+      if (!spec) throw badRequest(`Ítem ${n}: zona de impresión no disponible`);
+      if (!images.has(layer.imageId)) throw badRequest(`Ítem ${n}: una de las imágenes ya no está disponible`);
+      if (!layerFits(layer, spec)) throw badRequest(`Ítem ${n}: una imagen se sale del área imprimible`);
+    }
+    const price: PriceBreakdown = priceItem(product.basePrice, item.design.layers, tiers, item.quantity);
+    return { item, product, price };
+  });
+
+  const shipping = options.find((o) => o.id === input.shipping.optionId);
+  if (!shipping) throw badRequest("Opción de envío no disponible");
+  if (shipping.needsAddress && !input.shipping.address) throw badRequest("Falta la dirección de envío");
+
+  const itemsTotal = items.reduce((sum, i) => sum + i.price.total, 0);
+  return { items, shipping, itemsTotal, total: itemsTotal + shipping.price };
+}
+
+export async function createOrder(input: CheckoutInput) {
+  const quote = await quoteCheckout(input);
+  return prisma.order.create({
+    data: {
+      trackingToken: randomBytes(18).toString("base64url"),
+      customerName: input.customer.name,
+      email: input.customer.email,
+      phone: input.customer.phone,
+      notes: input.notes || null,
+      shipping: {
+        optionId: quote.shipping.id,
+        name: quote.shipping.name,
+        ...(quote.shipping.needsAddress ? { address: input.shipping.address } : {}),
+      },
+      shippingCost: quote.shipping.price,
+      itemsTotal: quote.itemsTotal,
+      total: quote.total,
+      items: {
+        create: quote.items.map(({ item, product, price }) => ({
+          productId: product.id,
+          design: item.design,
+          size: item.size,
+          quantity: item.quantity,
+          price: price as unknown as object,
+          unitPrice: price.unit,
+        })),
+      },
+    },
+    include: { items: { include: { product: { select: { name: true } } } } },
+  });
+}
+
+/** Se llama una sola vez cuando el pedido pasa a pagado. En la fase 4 encola los archivos de impresión. */
+export async function onOrderPaid(orderId: number) {
+  console.log(`Pedido #${orderId} pagado`);
+}

@@ -13,6 +13,12 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("../../storage"),
   /** Reconstruye el índice de imágenes al arrancar */
   INDEX_ON_START: z.stringbool().default(true),
+  /** URL pública de la tienda (para volver de Mercado Pago y recibir sus notificaciones) */
+  PUBLIC_URL: z.url().default("http://localhost:5175"),
+  /** Access token de Mercado Pago; sin él los pedidos quedan pendientes y se cobran por fuera */
+  MP_ACCESS_TOKEN: z.string().optional(),
+  /** Clave secreta de las notificaciones (webhooks) de Mercado Pago, para verificar la firma */
+  MP_WEBHOOK_SECRET: z.string().optional(),
   /** Carpeta del frontend compilado; si está definida la API también sirve la web */
   WEB_DIST: z.string().optional(),
 });

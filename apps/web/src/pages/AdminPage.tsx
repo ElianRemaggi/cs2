@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ZONE_LABELS, ZONES } from "@remeras/shared";
 import { api, money, type PrintTier, type Product } from "../lib/api";
 import { useAdmin } from "../lib/admin";
+import { AdminOrders } from "../components/AdminOrders";
 
 export function AdminPage() {
   const admin = useAdmin();
@@ -27,10 +28,7 @@ export function AdminPage() {
         <button onClick={() => logout.mutate()} className="rounded border border-zinc-700 px-3 py-1.5 text-sm">Salir</button>
       </div>
 
-      <section className="rounded-lg border border-zinc-800 p-4">
-        <h2 className="mb-1 font-semibold">Pedidos</h2>
-        <p className="text-sm text-zinc-400">Todavía no hay pedidos: el carrito y el pago con Mercado Pago llegan en la fase 3.</p>
-      </section>
+      <AdminOrders />
 
       <section className="space-y-3">
         <h2 className="font-semibold">Productos</h2>

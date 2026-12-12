@@ -31,6 +31,10 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Falta ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Falta ADMIN_PASSWORD}
       TZ: ${TZ:-America/Argentina/Buenos_Aires}
+      PUBLIC_URL: ${PUBLIC_URL:?Falta PUBLIC_URL}
+      # Mercado Pago (opcional): sin token los pedidos quedan pendientes y se cobran por fuera
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
     volumes:
       # Repos de datos clonados al lado del proyecto (npm run repos), solo lectura
       - type: bind

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { flushSync } from "react-dom";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   priceItem, printQuality, tierFor, ZONE_LABELS, ZONES,
@@ -11,6 +12,7 @@ import { ImagePicker } from "../components/ImagePicker";
 import { api, imageUrl, money, type ImageSummary, type PrintTier, type Product } from "../lib/api";
 import { fitLayer, newLayer, useDraft } from "../lib/design";
 import { loadImage, useImages } from "../lib/images";
+import { cart } from "../lib/cart";
 
 const MAX_LAYERS = 20;
 const QUALITY: Record<PrintQuality, { label: string; className: string; hint: string }> = {
@@ -41,6 +43,9 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const glCanvas = useRef<HTMLCanvasElement>(null);
+  const [added, setAdded] = useState(false);
+  const [capturing, setCapturing] = useState(false);
 
   const color = product.colors.find((c) => c.hex === draft.color) ?? product.colors[0];
   const spec = product.zones[zone]!;
@@ -61,6 +66,8 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
     if (picking) dialog.current?.showModal();
     else dialog.current?.close();
   }, [picking]);
+
+  useEffect(() => setAdded(false), [draft.layers, size, color.hex]);
 
   function update(layer: DesignLayer) {
     const fitted = fitLayer(layer, product.zones[layer.zone]!, tiers);
@@ -97,6 +104,41 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
     }
   }
 
+  /** Miniatura del render 3D actual, sin las guías de las zonas. */
+  async function snapshot() {
+    const canvas = glCanvas.current;
+    if (!canvas) return undefined;
+    flushSync(() => setCapturing(true));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const thumb = document.createElement("canvas");
+    const scale = 320 / Math.max(canvas.width, canvas.height);
+    thumb.width = Math.round(canvas.width * scale);
+    thumb.height = Math.round(canvas.height * scale);
+    thumb.getContext("2d")!.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+    setCapturing(false);
+    return thumb.toDataURL("image/jpeg", 0.8);
+  }
+
+  async function addToCart() {
+    setError(undefined);
+    if (!size) return setError("Elegí un talle.");
+    if (!layers.length) return setError("Agregá al menos un sticker.");
+    try {
+      cart.add({
+        productName: product.name,
+        productSlug: product.slug,
+        colorName: color.name,
+        design: { productId: product.id, color: color.hex, layers },
+        size,
+        quantity: 1,
+        preview: await snapshot().catch(() => undefined),
+      });
+      setAdded(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo agregar al carrito.");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -115,8 +157,8 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
         {/* Vista 3D */}
         <div className="h-[60vh] min-h-96 overflow-hidden rounded-lg border border-zinc-800">
           {product.modelUrl ? (
-            <ShirtViewer url={product.modelUrl} color={color.hex} zones={product.zones} showZones={showZones}
-              layers={layers} images={images} activeZone={zone} />
+            <ShirtViewer url={product.modelUrl} color={color.hex} zones={product.zones} showZones={showZones && !capturing}
+              layers={layers} images={images} activeZone={capturing ? undefined : zone} onCanvas={(c) => { glCanvas.current = c; }} />
           ) : (
             <p className="p-6 text-zinc-400">Este producto todavía no tiene modelo 3D.</p>
           )}
@@ -244,9 +286,19 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
             <div className="flex justify-between text-zinc-400"><span>Prenda</span><span>{money(price.base)}</span></div>
             <div className="flex justify-between text-zinc-400"><span>Estampas ({price.lines.length})</span><span>{money(price.unit - price.base)}</span></div>
             <div className="flex justify-between border-t border-zinc-800 pt-1 text-base font-semibold"><span>Total</span><span>{money(price.unit)}</span></div>
-            <button disabled title="El carrito llega en la próxima fase" className="mt-2 w-full rounded bg-zinc-800 px-3 py-2 text-zinc-500">
-              Agregar al carrito (próximamente)
+            {!size && layers.length > 0 && <p className="pt-1 text-xs text-amber-400">Elegí un talle para agregarla al carrito.</p>}
+            <button
+              onClick={addToCart}
+              disabled={!size || !layers.length}
+              className="mt-2 w-full rounded bg-accent px-3 py-2 font-semibold text-zinc-950 disabled:bg-zinc-800 disabled:text-zinc-500"
+            >
+              Agregar al carrito
             </button>
+            {added && (
+              <p className="pt-1 text-sm text-emerald-400" role="status">
+                ¡Agregada! <Link to="/carrito" className="underline">Ir al carrito</Link> o seguí diseñando.
+              </p>
+            )}
           </section>
         </aside>
       </div>

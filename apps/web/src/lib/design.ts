@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { designLayerSchema, type DesignLayer, type PrintTier, type ZoneId, type ZoneSpec } from "@remeras/shared";
+import { designLayerSchema, rotatedBox, type DesignLayer, type PrintTier, type ZoneId, type ZoneSpec } from "@remeras/shared";
 import { z } from "zod";
 
 export const MIN_SIDE_CM = 2;
@@ -54,9 +54,7 @@ export function fitLayer(layer: DesignLayer, spec: ZoneSpec, tiers: readonly Pri
   const heightCm = round(widthCm / aspect);
   const rotation = Math.round((((layer.rotation % 360) + 540) % 360) - 180);
   // Caja que ocupa la imagen rotada: tiene que quedar entera dentro del área imprimible
-  const rad = (rotation * Math.PI) / 180;
-  const boxW = Math.abs(widthCm * Math.cos(rad)) + Math.abs(heightCm * Math.sin(rad));
-  const boxH = Math.abs(widthCm * Math.sin(rad)) + Math.abs(heightCm * Math.cos(rad));
+  const { width: boxW, height: boxH } = rotatedBox({ widthCm, heightCm, rotation });
   const clamp = (value: number, box: number, total: number) =>
     box >= total ? total / 2 : Math.min(total - box / 2, Math.max(box / 2, value));
   return {

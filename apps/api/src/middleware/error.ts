@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
 import { PricingError } from "@remeras/shared";
 import { Prisma } from "../db";
 import { HttpError } from "../lib/http";
@@ -10,7 +10,10 @@ export function notFoundHandler(_req: Request, res: Response) {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof ZodError) {
-    res.status(400).json({ error: "Datos inválidos", fields: z.flattenError(err).fieldErrors });
+    // Campos con su ruta completa ("customer.email") para mostrarlos junto a cada input
+    const fields: Record<string, string[]> = {};
+    for (const issue of err.issues) (fields[issue.path.join(".")] ??= []).push(issue.message);
+    res.status(400).json({ error: "Revisá los datos ingresados", fields });
     return;
   }
   if (err instanceof HttpError) {

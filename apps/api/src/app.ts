@@ -6,6 +6,9 @@ import { env, isProd } from "./env";
 import { authRouter } from "./routes/auth";
 import { imagesRouter } from "./routes/images";
 import { catalogRouter } from "./routes/catalog";
+import { ordersRouter } from "./routes/orders";
+import { webhooksRouter } from "./routes/webhooks";
+import { adminRouter } from "./routes/admin";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 
 export function createApp() {
@@ -20,6 +23,7 @@ export function createApp() {
         directives: {
           "script-src": ["'self'", "https://static.cloudflareinsights.com"],
           "connect-src": ["'self'", "https://cloudflareinsights.com"],
+          "form-action": ["'self'", "https://www.mercadopago.com.ar"],
           "img-src": ["'self'", "data:", "blob:"],
         },
       },
@@ -35,6 +39,9 @@ export function createApp() {
   app.use("/api/auth", authRouter);
   app.use("/api/images", imagesRouter);
   app.use("/api", catalogRouter);
+  app.use("/api", ordersRouter);
+  app.use("/api/webhooks", webhooksRouter);
+  app.use("/api/admin", adminRouter);
 
   app.use("/api", notFoundHandler);
 
