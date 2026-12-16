@@ -35,6 +35,10 @@ services:
       # Mercado Pago (opcional): sin token los pedidos quedan pendientes y se cobran por fuera
       MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
       MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      # Emails con Resend (opcional): sin la clave no se manda nada
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
     volumes: &app-volumes
       # Repos de datos clonados al lado del proyecto (npm run repos), solo lectura
       - type: bind

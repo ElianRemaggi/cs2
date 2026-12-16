@@ -2,8 +2,8 @@ import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  effectiveDpi, ORDER_STATUS_LABELS, ORDER_STATUSES, printQuality, tierFor, ZONE_LABELS,
-  type Design, type OrderStatus, type PriceBreakdown, type ProductColor, type ProductZones,
+  effectiveDpi, EMAIL_KINDS, emailKindLabel, ORDER_STATUSES, orderStatusLabel, printQuality, tierFor, ZONE_LABELS,
+  type Design, type EmailKind, type OrderStatus, type PriceBreakdown, type ProductColor, type ProductZones,
 } from "@remeras/shared";
 import { api, imageUrl, money, type PrintTier } from "../lib/api";
 import { useAdmin } from "../lib/admin";
@@ -29,6 +29,8 @@ type AdminOrder = {
   trackingCode: string | null;
   mpPaymentId: string | null;
   batchIds: number[];
+  emailsEnabled: boolean;
+  emails: { kind: EmailKind; status: "PENDING" | "SENT" | "FAILED"; error: string | null; sentAt: string | null }[];
   items: {
     id: number;
     design: Design;
@@ -85,7 +87,7 @@ export function AdminOrderPage() {
       <Link to="/admin" className="text-sm text-zinc-400 hover:text-zinc-200">← Pedidos</Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">Pedido #{o.id}</h1>
-        <StatusBadge status={o.status} />
+        <StatusBadge status={o.status} pickup={!o.shipping.address} />
         <span className="text-sm text-zinc-400">{formatDate(o.createdAt)}{o.paidAt ? ` · pagado ${formatDate(o.paidAt)}` : ""}</span>
         {o.batchIds.map((b) => <Link key={b} to={`/admin/tandas/${b}`} className="text-sm text-accent underline">Tanda #{b}</Link>)}
       </div>
@@ -112,7 +114,7 @@ export function AdminOrderPage() {
             <span className="text-zinc-400">Estado</span>
             <select value={edit.status ?? o.status} onChange={(e) => setEdit({ ...edit, status: e.target.value as OrderStatus })}
               className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5">
-              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>)}
+              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{orderStatusLabel(s, !o.shipping.address)}</option>)}
             </select>
           </label>
           <label className="block space-y-1">
@@ -123,6 +125,11 @@ export function AdminOrderPage() {
           {o.status === "PENDING_PAYMENT" && (edit.status ?? o.status) === "PAID" && (
             <p className="text-xs text-amber-400">Vas a marcarlo como pagado a mano (p. ej. transferencia).</p>
           )}
+          {o.emailsEnabled && o.status !== "SHIPPED" && edit.status === "SHIPPED" && (
+            <p className="text-xs text-sky-300">
+              Al guardar se le avisa por email{o.shipping.address && !(edit.trackingCode ?? o.trackingCode) ? ". Si tenés el código de seguimiento, cargalo antes: va en el email" : ""}.
+            </p>
+          )}
           <button disabled={!dirty || save.isPending} onClick={() => save.mutate()}
             className="rounded bg-accent px-3 py-1.5 font-semibold text-zinc-950 disabled:opacity-40">
             {save.isPending ? "Guardando…" : "Guardar"}
@@ -130,6 +137,8 @@ export function AdminOrderPage() {
           {save.error && <p className="text-red-400">{save.error.message}</p>}
         </section>
       </div>
+
+      <OrderEmails order={o} />
 
       {o.items.map((item, index) => {
         const color = item.product.colors.find((c) => c.hex.toLowerCase() === item.design.color.toLowerCase());
@@ -196,5 +205,44 @@ export function AdminOrderPage() {
         );
       })}
     </div>
+  );
+}
+
+/** Avisos al cliente: cuáles salieron, y botón para mandarlos a mano. */
+function OrderEmails({ order }: { order: AdminOrder }) {
+  const queryClient = useQueryClient();
+  const send = useMutation({
+    mutationFn: (kind: EmailKind) => api(`/admin/orders/${order.id}/emails`, { method: "POST", json: { kind } }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin-order"] }),
+  });
+  if (!order.emailsEnabled) {
+    return <p className="text-sm text-zinc-500">Los emails al cliente están desactivados: falta configurar Resend.</p>;
+  }
+  const allowed: Record<EmailKind, boolean> = { RECEIVED: true, PAID: !!order.paidAt, READY: order.status === "SHIPPED" || order.status === "DELIVERED" };
+  return (
+    <section className="space-y-2 rounded-lg border border-zinc-800 p-4 text-sm">
+      <h2 className="font-semibold">Emails al cliente</h2>
+      <ul className="space-y-1">
+        {EMAIL_KINDS.map((kind) => {
+          const email = order.emails.find((e) => e.kind === kind);
+          return (
+            <li key={kind} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="w-36">{emailKindLabel(kind, !order.shipping.address)}</span>
+              <span className={email?.status === "SENT" ? "text-emerald-400" : email?.status === "FAILED" ? "text-red-400" : "text-zinc-400"}>
+                {!email ? "No enviado" : email.status === "SENT" ? `Enviado ${formatDate(email.sentAt!)}` : email.status === "FAILED" ? "Falló" : "Pendiente, se reintenta solo"}
+              </span>
+              {allowed[kind] && (
+                <button disabled={send.isPending} className="text-accent underline disabled:opacity-40"
+                  onClick={() => confirm(`¿Mandar “${emailKindLabel(kind, !order.shipping.address)}” a ${order.email}?`) && send.mutate(kind)}>
+                  {email ? "Reenviar" : "Enviar"}
+                </button>
+              )}
+              {email?.error && email.status !== "SENT" && <span className="w-full text-xs text-red-400">{email.error}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {send.error && <p className="text-red-400">{send.error.message}</p>}
+    </section>
   );
 }

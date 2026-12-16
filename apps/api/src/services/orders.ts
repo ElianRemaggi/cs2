@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import { prisma } from "../db";
 import { badRequest, conflict } from "../lib/http";
+import { queueEmail } from "./emails";
 import { shippingOptions } from "./shipping";
 
 type ProductRow = { colors: unknown; zones: unknown };
@@ -103,4 +104,5 @@ export async function createOrder(input: CheckoutInput) {
 /** Se llama una sola vez cuando el pedido pasa a pagado. Las estampas se arman después, por tanda, desde el admin. */
 export async function onOrderPaid(orderId: number) {
   console.log(`Pedido #${orderId} pagado`);
+  await queueEmail(orderId, "PAID");
 }

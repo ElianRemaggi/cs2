@@ -136,9 +136,42 @@ model Order {
   updatedAt     DateTime    @updatedAt @map("updated_at")
   items         OrderItem[]
   batches       PrintBatchOrder[]
+  emails        OrderEmail[]
 
   @@index([status, createdAt])
   @@map("orders")
+}
+
+enum EmailKind {
+  RECEIVED
+  PAID
+  READY
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+/// Avisos por email al cliente: uno de cada tipo por pedido
+model OrderEmail {
+  id            Int         @id @default(autoincrement())
+  orderId       Int         @map("order_id")
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind          EmailKind
+  status        EmailStatus @default(PENDING)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at")
+  /// Sube con cada reenvío a mano, para que Resend no lo descarte por repetido
+  round         Int         @default(0)
+  error         String?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  sentAt        DateTime?   @map("sent_at")
+
+  @@unique([orderId, kind])
+  @@index([status, nextAttemptAt])
+  @@map("order_emails")
 }
 
 model OrderItem {

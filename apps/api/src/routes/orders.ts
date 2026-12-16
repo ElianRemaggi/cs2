@@ -4,6 +4,7 @@ import { z } from "zod";
 import { checkoutSchema } from "@remeras/shared";
 import { prisma } from "../db";
 import { notFound } from "../lib/http";
+import { queueEmail } from "../services/emails";
 import { createOrder } from "../services/orders";
 import { shippingOptions } from "../services/shipping";
 import { createPreference, mpEnabled, syncPayment } from "../services/mercadopago";
@@ -29,6 +30,7 @@ ordersRouter.get("/checkout/config", (_req, res) => {
 ordersRouter.post("/orders", checkoutLimiter, async (req, res) => {
   const input = checkoutSchema.parse(req.body);
   const order = await createOrder(input);
+  await queueEmail(order.id, "RECEIVED");
   let paymentUrl: string | null = null;
   if (mpEnabled()) {
     try {

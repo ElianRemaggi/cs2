@@ -2,7 +2,7 @@
 
 Tienda de remeras personalizadas con imágenes de Counter-Strike 2. El cliente elige prenda, color y talle, pega imágenes de la galería en frente, espalda y mangas (editor 3D), paga con Mercado Pago y el admin recibe los archivos listos para imprimir.
 
-Estado: tienda con editor 3D, catálogo, carrito, pedidos y planchas de impresión. Falta editar productos y precios desde el admin, los emails y Andreani.
+Estado: tienda con editor 3D, catálogo, carrito, pedidos y planchas de impresión. Falta Andreani.
 
 ## Estructura
 
@@ -24,6 +24,10 @@ En `/admin` se marcan pedidos pagados y **Armar plancha** crea una tanda. El wor
 3. Acomoda las piezas en planchas PNG transparentes a 300 dpi (58 × hasta 500 cm, configurable en el admin) en `STORAGE_DIR/print/<tanda>`.
 
 Los modelos se convirtieron a ONNX con `scripts/export-onnx.py`.
+
+## Emails
+
+Con `RESEND_API_KEY` y `EMAIL_FROM` en `.env` se le avisa al cliente cuando entra el pedido, se confirma el pago y se envía (o está listo para retirar). Se anotan en `order_emails` y se reintentan solos; en cada pedido del admin se ve el estado y se pueden reenviar.
 
 ## Desarrollo
 

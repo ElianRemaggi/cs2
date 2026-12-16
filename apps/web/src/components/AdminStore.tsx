@@ -61,6 +61,7 @@ export function AdminStore() {
         <h2 className="font-semibold">Entrega y envíos</h2>
         <ErrorText error={shipping.error} />
         {shipping.data && <ShippingForm options={shipping.data} />}
+        <PickupForm />
       </section>
     </>
   );
@@ -222,6 +223,28 @@ function ShippingForm({ options }: { options: ShippingOption[] }) {
       </ul>
       <button type="button" onClick={() => setEdit([...value, { name: "", price: 0, needsAddress: true }])} className="text-accent">+ Agregar opción</button>
       <SaveBar dirty={!!edit} pending={save.isPending} saved={save.isSuccess} error={save.error} onReset={() => { setEdit(null); save.reset(); }} />
+    </form>
+  );
+}
+
+function PickupForm() {
+  const queryClient = useQueryClient();
+  const info = useQuery({ queryKey: ["pickup-info"], queryFn: () => api<{ text: string }>("/admin/store/pickup-info") });
+  const [edit, setEdit] = useState<string>();
+  const save = useMutation({
+    mutationFn: () => api<{ text: string }>("/admin/store/pickup-info", { method: "PUT", json: { text: edit ?? "" } }),
+    onSuccess: (data) => { queryClient.setQueryData(["pickup-info"], data); setEdit(undefined); },
+  });
+  if (!info.data) return <ErrorText error={info.error} />;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-3 rounded-lg border border-zinc-800 p-4 text-sm">
+      <label className="block space-y-1">
+        <span className="block text-zinc-400">Dirección y horarios de retiro (van en el email de “listo para retirar”)</span>
+        <textarea rows={3} maxLength={500} value={edit ?? info.data.text} onChange={(e) => setEdit(e.target.value)} className={`${input} w-full`}
+          placeholder="Podés pasar por… de lunes a viernes de 10 a 18." />
+      </label>
+      {!info.data.text && <p className="text-xs text-zinc-500">Si lo dejás vacío, el email dice que vas a contactar al cliente para coordinar.</p>}
+      <SaveBar dirty={edit !== undefined && edit !== info.data.text} pending={save.isPending} saved={save.isSuccess} error={save.error} onReset={() => { setEdit(undefined); save.reset(); }} />
     </form>
   );
 }

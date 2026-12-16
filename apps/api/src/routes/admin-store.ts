@@ -4,6 +4,7 @@ import { z } from "zod";
 import { productUpdateSchema, shippingUpdateSchema, tierPricesSchema, type ProductColor, type ShippingOption } from "@remeras/shared";
 import { prisma } from "../db";
 import { badRequest, conflict, notFound } from "../lib/http";
+import { pickupInfo } from "../services/emails";
 import { shippingOptions } from "../services/shipping";
 
 /**
@@ -55,4 +56,15 @@ adminStoreRouter.put("/shipping-options", async (req, res) => {
   if (new Set(value.map((o) => o.id)).size !== value.length) throw badRequest("Hay opciones de entrega repetidas");
   await prisma.setting.upsert({ where: { key: "shipping" }, create: { key: "shipping", value }, update: { value } });
   res.json(await shippingOptions());
+});
+
+/** Dirección y horarios de retiro: van en el email de "listo para retirar". */
+adminStoreRouter.get("/pickup-info", async (_req, res) => {
+  res.json({ text: await pickupInfo() });
+});
+
+adminStoreRouter.put("/pickup-info", async (req, res) => {
+  const { text } = z.object({ text: z.string().trim().max(500) }).parse(req.body);
+  await prisma.setting.upsert({ where: { key: "pickupInfo" }, create: { key: "pickupInfo", value: text }, update: { value: text } });
+  res.json({ text });
 });

@@ -23,6 +23,13 @@ const schema = z.object({
   MP_ACCESS_TOKEN: z.string().optional(),
   /** Clave secreta de las notificaciones (webhooks) de Mercado Pago, para verificar la firma */
   MP_WEBHOOK_SECRET: z.string().optional(),
+  /** Emails al cliente con Resend; sin la clave o el remitente no se manda nada */
+  RESEND_API_KEY: z.string().optional(),
+  /** Remitente: "Nombre <casilla@dominio>", con el dominio verificado en Resend */
+  EMAIL_FROM: z.string().optional(),
+  /** Casilla que recibe las respuestas; si falta, el email aclara que no se puede responder */
+  EMAIL_REPLY_TO: z.string().optional(),
+  RESEND_API_URL: z.url().default("https://api.resend.com"),
   /** Carpeta del frontend compilado; si está definida la API también sirve la web */
   WEB_DIST: z.string().optional(),
 });

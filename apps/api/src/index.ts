@@ -1,12 +1,14 @@
 import { env } from "./env";
 import { createApp } from "./app";
 import { prisma } from "./db";
+import { startEmailLoop } from "./services/emails";
 import { buildImageIndex } from "./services/image-index";
 
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
   console.log(`API escuchando en :${env.PORT} (${env.NODE_ENV})`);
+  startEmailLoop();
   if (env.INDEX_ON_START) buildImageIndex().catch((err) => console.error("Índice de imágenes falló:", err));
 });
 

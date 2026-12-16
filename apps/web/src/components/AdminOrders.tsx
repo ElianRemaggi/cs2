@@ -108,7 +108,7 @@ export function AdminOrders() {
                 <td>{o.units}</td>
                 <td className="text-zinc-400">{o.shipping.name}</td>
                 <td>
-                  <StatusBadge status={o.status} />
+                  <StatusBadge status={o.status} pickup={!o.shipping.address} />
                   {o.batchIds.map((b) => <Link key={b} to={`/admin/tandas/${b}`} className="ml-2 whitespace-nowrap text-xs text-zinc-400 underline">Tanda #{b}</Link>)}
                 </td>
                 <td className="px-3 text-right">{money(o.total)}</td>

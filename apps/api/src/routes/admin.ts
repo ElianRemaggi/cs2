@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { designSchema, ORDER_STATUSES } from "@remeras/shared";
+import { designSchema, EMAIL_KINDS, ORDER_STATUSES } from "@remeras/shared";
 import { prisma, type Prisma } from "../db";
-import { notFound } from "../lib/http";
+import { badRequest, notFound } from "../lib/http";
 import { requireAdmin } from "../middleware/auth";
+import { emailsEnabled, queueEmail, resendEmail } from "../services/emails";
 import { onOrderPaid } from "../services/orders";
 import { adminCatalogRouter } from "./admin-catalog";
 import { adminPrintRouter } from "./admin-print";
@@ -63,6 +64,7 @@ adminRouter.get("/orders/:id", async (req, res) => {
         orderBy: { id: "asc" },
       },
       batches: { select: { batchId: true }, orderBy: { batchId: "asc" } },
+      emails: { select: { kind: true, status: true, error: true, sentAt: true } },
     },
   });
   if (!order) throw notFound("Pedido no encontrado");
@@ -75,6 +77,7 @@ adminRouter.get("/orders/:id", async (req, res) => {
   res.json({
     ...data,
     batchIds: batches.map((b) => b.batchId),
+    emailsEnabled: emailsEnabled(),
     // Las medidas se leen con las zonas que tenía el producto al comprar
     items: items.map((i) => ({ ...i, product: { ...i.product, zones: i.zones ?? i.product.zones } })),
     images,
@@ -99,5 +102,19 @@ adminRouter.patch("/orders/:id", async (req, res) => {
     data: { ...data, ...(markPaid && !before.paidAt ? { paidAt: new Date() } : {}) },
   });
   if (markPaid) await onOrderPaid(id);
+  if (data.status === "SHIPPED" && before.status !== "SHIPPED") await queueEmail(id, "READY");
   res.json(order);
+});
+
+/** Manda (o vuelve a mandar) un aviso al cliente, si corresponde al estado del pedido. */
+adminRouter.post("/orders/:id/emails", async (req, res) => {
+  const id = idSchema.parse(req.params.id);
+  const { kind } = z.object({ kind: z.enum(EMAIL_KINDS) }).parse(req.body);
+  if (!emailsEnabled()) throw badRequest("Los emails no están configurados");
+  const order = await prisma.order.findUnique({ where: { id }, select: { status: true, paidAt: true } });
+  if (!order) throw notFound("Pedido no encontrado");
+  if (kind === "PAID" && !order.paidAt) throw badRequest("El pedido todavía no está pagado");
+  if (kind === "READY" && order.status !== "SHIPPED" && order.status !== "DELIVERED") throw badRequest("El pedido todavía no se envió");
+  await resendEmail(id, kind);
+  res.json(await prisma.orderEmail.findUnique({ where: { orderId_kind: { orderId: id, kind } }, select: { kind: true, status: true, error: true, sentAt: true } }));
 });

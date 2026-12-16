@@ -31,7 +31,7 @@ export function OrderPage() {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">Pedido #{o.id}</h1>
-          <StatusBadge status={o.status} />
+          <StatusBadge status={o.status} pickup={!o.shipping.address} />
         </div>
         <p className="text-sm text-zinc-400">Hecho el {formatDate(o.createdAt)} por {o.customerName}. Guardá este link para seguir tu pedido.</p>
       </div>
