@@ -117,3 +117,18 @@ test("plancha: dos iguales entran una al lado de la otra", () => {
   assert.equal(nest(items, { width: 58, maxLength: 500, gap: 1 })[0].length, 40);
   assert.deepEqual(nest([], { width: 58, maxLength: 500, gap: 1 }), []);
 });
+
+import { productUpdateSchema, shippingUpdateSchema, tierPricesSchema } from "./index.ts";
+
+test("edición de productos, rangos y envíos: rechaza lo que rompería la tienda", () => {
+  const product = { name: " Remera ", description: "", basePrice: 15000, sizes: ["S", "M"], colors: [{ name: "Negro", hex: "#111111" }], active: true };
+  const ok = productUpdateSchema.parse(product);
+  assert.equal(ok.name, "Remera");
+  assert.equal(ok.description, null);
+  for (const bad of [{ basePrice: 0 }, { basePrice: 10.5 }, { sizes: [] }, { sizes: ["S", "s "] }, { colors: [] }, { colors: [...product.colors, { name: "Otro", hex: "#111111" }] }]) {
+    assert.ok(!productUpdateSchema.safeParse({ ...product, ...bad }).success, JSON.stringify(bad));
+  }
+  assert.ok(!tierPricesSchema.safeParse([{ code: "A4", price: -1 }]).success);
+  assert.ok(!shippingUpdateSchema.safeParse([]).success);
+  assert.ok(shippingUpdateSchema.safeParse([{ name: "Retiro", price: 0, needsAddress: false }]).success);
+});

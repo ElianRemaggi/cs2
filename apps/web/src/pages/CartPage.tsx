@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { priceItem, PricingError, ZONE_LABELS, type CheckoutInput, type ShippingOption } from "@remeras/shared";
 import { api, ApiError, money, type PrintTier, type Product } from "../lib/api";
 import { cart, useCart, type CartItem } from "../lib/cart";
@@ -12,6 +12,7 @@ const field = "w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2";
 export function CartPage() {
   const items = useCart();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const products = useQuery({ queryKey: ["products"], queryFn: () => api<Product[]>("/products") });
   const tiers = useQuery({ queryKey: ["print-tiers"], queryFn: () => api<PrintTier[]>("/print-tiers") });
   const shipping = useQuery({ queryKey: ["shipping-options"], queryFn: () => api<ShippingOption[]>("/shipping-options") });
@@ -29,6 +30,10 @@ export function CartPage() {
       if (order.paymentUrl) window.location.assign(order.paymentUrl);
       else navigate(`/pedido/${order.trackingToken}`);
     },
+    // Puede haber cambiado un precio, un talle o una opción de envío: se muestra lo actual
+    onError: () => {
+      for (const key of ["products", "print-tiers", "shipping-options"]) queryClient.invalidateQueries({ queryKey: [key] });
+    },
   });
 
   if (!items.length) {
@@ -42,6 +47,9 @@ export function CartPage() {
 
   const priced = items.map((item) => {
     const product = products.data?.find((p) => p.id === item.design.productId);
+    if (product && (!product.sizes.includes(item.size) || !product.colors.some((c) => c.hex.toLowerCase() === item.design.color.toLowerCase()))) {
+      return { item, product, price: undefined, invalid: true };
+    }
     try {
       return { item, product, price: product && tiers.data ? priceItem(product.basePrice, item.design.layers, tiers.data, item.quantity, product.zones) : undefined };
     } catch (err) {
@@ -63,6 +71,7 @@ export function CartPage() {
         ...(option.needsAddress ? { address: { ...address, apartment: address.apartment || undefined } } : {}),
       },
       notes: notes || undefined,
+      expectedTotal: itemsTotal + option.price,
       items: items.map((i) => ({ design: i.design, size: i.size, quantity: i.quantity })),
     });
   }
@@ -137,7 +146,7 @@ export function CartPage() {
             </div>
           )}
           <button
-            disabled={checkout.isPending || !!unavailable}
+            disabled={checkout.isPending || !!unavailable || !products.data || !tiers.data}
             className="mt-3 w-full rounded bg-accent px-3 py-2.5 font-semibold text-zinc-950 disabled:opacity-50"
           >
             {checkout.isPending ? "Creando pedido…" : config.data?.mercadoPago ? "Pagar con Mercado Pago" : "Confirmar pedido"}

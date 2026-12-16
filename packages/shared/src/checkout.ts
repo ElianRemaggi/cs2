@@ -42,6 +42,8 @@ export const checkoutSchema = z.object({
     address: addressSchema.optional(),
   }),
   notes: z.string().trim().max(500).optional(),
+  /** Total que vio el cliente: si los precios cambiaron en el medio, se le avisa en vez de cobrarle otro */
+  expectedTotal: z.number().int().nonnegative().optional(),
   items: z.array(cartItemSchema).min(1, "El carrito está vacío").max(MAX_CART_ITEMS),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

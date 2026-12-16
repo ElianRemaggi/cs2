@@ -7,11 +7,13 @@ import { requireAdmin } from "../middleware/auth";
 import { onOrderPaid } from "../services/orders";
 import { adminCatalogRouter } from "./admin-catalog";
 import { adminPrintRouter } from "./admin-print";
+import { adminStoreRouter } from "./admin-store";
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
 adminRouter.use("/catalog", adminCatalogRouter);
 adminRouter.use("/print", adminPrintRouter);
+adminRouter.use("/store", adminStoreRouter);
 
 const listSchema = z.object({
   status: z.enum(ORDER_STATUSES).optional(),

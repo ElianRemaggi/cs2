@@ -2,7 +2,7 @@ import { z } from "zod";
 import { shippingOptionSchema, type ShippingOption } from "@remeras/shared";
 import { prisma } from "../db";
 
-/** Tarifas de ejemplo: se reemplazan desde el admin (y luego por la cotización de Andreani). */
+/** Tarifas de ejemplo: se usan hasta que se guardan otras desde el admin (y luego por la cotización de Andreani). */
 export const DEFAULT_SHIPPING: ShippingOption[] = [
   { id: "pickup", name: "Retiro en el taller", description: "Te avisamos por email cuando esté lista", price: 0, needsAddress: false },
   { id: "caba", name: "Envío a CABA", price: 4500, needsAddress: true },

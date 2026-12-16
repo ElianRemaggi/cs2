@@ -5,7 +5,7 @@ import {
 } from "@remeras/shared";
 import { z } from "zod";
 import { prisma } from "../db";
-import { badRequest } from "../lib/http";
+import { badRequest, conflict } from "../lib/http";
 import { shippingOptions } from "./shipping";
 
 type ProductRow = { colors: unknown; zones: unknown };
@@ -66,6 +66,9 @@ export async function quoteCheckout(input: CheckoutInput) {
 
 export async function createOrder(input: CheckoutInput) {
   const quote = await quoteCheckout(input);
+  if (input.expectedTotal !== undefined && input.expectedTotal !== quote.total) {
+    throw conflict(`Los precios cambiaron: el total ahora es $ ${quote.total.toLocaleString("es-AR")}. Revisalo y confirmá de nuevo.`);
+  }
   return prisma.order.create({
     data: {
       trackingToken: randomBytes(18).toString("base64url"),

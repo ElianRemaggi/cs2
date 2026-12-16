@@ -51,4 +51,4 @@ docker compose logs -f app
 
 Compose levanta `db`, `app` (API + web en el puerto 3000, publicado solo en `127.0.0.1:${APP_PORT}`), `worker` (planchas de impresión) y `cloudflared`, que publica la app en el dominio del túnel. Al arrancar, la app aplica migraciones y un seed idempotente (admin, rangos de impresión y productos de ejemplo).
 
-Los precios y las zonas de los productos de ejemplo son provisorios: se reemplazan por los reales desde el admin (fase 5).
+Los precios, talles, colores y opciones de entrega iniciales son de ejemplo: se cambian desde `/admin`. Las zonas de impresión se definen en `apps/api/src/seed.ts`.
