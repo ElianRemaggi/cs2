@@ -20,7 +20,7 @@ export function designProblem(design: Design, product: ProductRow, images: Set<s
     const spec = zones[layer.zone];
     if (!spec) return "zona de impresión no disponible";
     if (!images.has(layer.imageId)) return "una de las imágenes ya no está disponible";
-    if (!layerFits(layer, spec)) return "una imagen se sale del área imprimible";
+    if (!layerFits(layer, spec)) return "una imagen quedó fuera del área imprimible o es demasiado grande";
   }
   return null;
 }
@@ -52,7 +52,7 @@ export async function quoteCheckout(input: CheckoutInput) {
     const problem = designProblem(item.design, product, images);
     if (problem) throw badRequest(`Ítem ${n}: ${problem}`);
     if (!product.sizes.includes(item.size)) throw badRequest(`Ítem ${n}: talle no disponible`);
-    const price: PriceBreakdown = priceItem(product.basePrice, item.design.layers, tiers, item.quantity);
+    const price: PriceBreakdown = priceItem(product.basePrice, item.design.layers, tiers, item.quantity, productZonesSchema.parse(product.zones));
     return { item, product, price };
   });
 

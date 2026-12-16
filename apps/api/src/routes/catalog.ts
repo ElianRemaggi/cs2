@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Router } from "express";
-import { designSchema, priceItem, PricingError, type PrintTier } from "@remeras/shared";
+import { designSchema, priceItem, PricingError, productZonesSchema, type PrintTier } from "@remeras/shared";
 import { prisma, type Prisma } from "../db";
 import { notFound } from "../lib/http";
 import { catalogDir, isCatalogFile } from "../services/catalog-files";
@@ -37,7 +37,7 @@ function catalogPrice(row: CatalogRow, tiers: PrintTier[]) {
   const design = designSchema.safeParse(row.data);
   if (!design.success) return null;
   try {
-    return priceItem(row.product.basePrice, design.data.layers, tiers);
+    return priceItem(row.product.basePrice, design.data.layers, tiers, 1, productZonesSchema.parse(row.product.zones));
   } catch (err) {
     if (err instanceof PricingError) return null;
     throw err;

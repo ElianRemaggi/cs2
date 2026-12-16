@@ -16,13 +16,17 @@ type Props = {
   /** Cambio en curso de una capa (se ajusta a la zona en el padre) */
   onChange: (layer: DesignLayer) => void;
   onRemove: (id: string) => void;
+  /** Ctrl+C / Ctrl+V / Ctrl+D */
+  onCopy?: (layer: DesignLayer) => void;
+  onPaste?: () => void;
+  onDuplicate?: (layer: DesignLayer) => void;
 };
 
 /**
  * Vista plana del área imprimible de una zona, a escala. Las capas se arrastran para moverlas,
  * con la esquina se escalan (sin deformar) y con el punto superior se rotan.
  */
-export function ZoneEditor({ spec, color, layers, selectedId, onSelect, onChange, onRemove }: Props) {
+export function ZoneEditor({ spec, color, layers, selectedId, onSelect, onChange, onRemove, onCopy, onPaste, onDuplicate }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
 
@@ -39,6 +43,8 @@ export function ZoneEditor({ spec, color, layers, selectedId, onSelect, onChange
     event.stopPropagation();
     event.preventDefault();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    // preventDefault evita que el área tome el foco: se lo damos a mano para que anden los atajos
+    box.current?.focus({ preventScroll: true });
     onSelect(layer.id);
     const p = toCm(event);
     gesture.current =
@@ -70,7 +76,21 @@ export function ZoneEditor({ spec, color, layers, selectedId, onSelect, onChange
 
   function onKeyDown(event: KeyboardEvent) {
     const layer = layers.find((l) => l.id === selectedId);
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && key === "v" && onPaste) {
+      event.preventDefault();
+      return onPaste();
+    }
     if (!layer) return;
+    if (mod && key === "c" && onCopy) {
+      event.preventDefault();
+      return onCopy(layer);
+    }
+    if (mod && key === "d" && onDuplicate) {
+      event.preventDefault();
+      return onDuplicate(layer);
+    }
     const step = event.shiftKey ? 2 : 0.5;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[event.key]) {
@@ -98,7 +118,7 @@ export function ZoneEditor({ spec, color, layers, selectedId, onSelect, onChange
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={() => onSelect(undefined)}
-      aria-label="Área imprimible: arrastrá las imágenes para ubicarlas; flechas para mover, Supr para quitar"
+      aria-label="Área imprimible: arrastrá las imágenes para ubicarlas; flechas para mover, Supr para quitar, Ctrl+C copiar, Ctrl+V pegar, Ctrl+D duplicar"
       className="relative mx-auto touch-none select-none rounded border border-dashed border-accent/70 outline-none focus-visible:ring-2 focus-visible:ring-accent"
       style={{ aspectRatio: `${spec.widthCm} / ${spec.heightCm}`, backgroundColor: color, width: `min(100%, calc(55vh * ${spec.widthCm / spec.heightCm}))` }}
     >

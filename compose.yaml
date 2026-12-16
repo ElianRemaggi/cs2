@@ -49,6 +49,13 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # PNG de los grafitis de los mapas, exportados de los archivos de CS2 (fuera del repo)
+      - type: bind
+        source: ../cs2-grafitis-mapas
+        target: /data/cs2-grafitis-mapas
+        read_only: true
+        bind:
+          create_host_path: false
       # Caché de imágenes y (más adelante) archivos de impresión
       - storage:/storage
     # Solo accesible desde la máquina; el público entra por el túnel

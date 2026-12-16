@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { designLayerSchema, rotatedBox, type DesignLayer, type PrintTier, type ZoneId, type ZoneSpec } from "@remeras/shared";
+import { designLayerSchema, OVERFLOW_FACTOR, visibleBox, type DesignLayer, type PrintTier, type ZoneId, type ZoneSpec } from "@remeras/shared";
 import { z } from "zod";
 
 export const MIN_SIDE_CM = 2;
@@ -43,14 +43,19 @@ export function useDraft(productId: number) {
   };
 }
 
-/** Lado máximo permitido: el del rango más grande, sin pasarse del área de la zona. */
-export function maxSize(spec: ZoneSpec, tiers: readonly PrintTier[], aspect: number) {
-  const tierMax = Math.max(...tiers.map((t) => t.maxSideCm), MIN_SIDE_CM);
-  const maxW = Math.min(spec.widthCm, tierMax, Math.min(spec.heightCm, tierMax) * aspect);
+/** Tope del esquema de capas (designLayerSchema): ningún lado puede superar 60 cm. */
+const MAX_SIDE_CM = 60;
+
+/**
+ * Tamaño máximo: hasta OVERFLOW_FACTOR veces el área (lo que se pasa del borde se recorta al imprimir),
+ * para poder aprovechar el área entera con imágenes que traen márgenes transparentes.
+ */
+export function maxSize(spec: ZoneSpec, _tiers: readonly PrintTier[], aspect: number) {
+  const maxW = Math.min(spec.widthCm * OVERFLOW_FACTOR, spec.heightCm * OVERFLOW_FACTOR * aspect, MAX_SIDE_CM, MAX_SIDE_CM * aspect);
   return { maxW, maxH: maxW / aspect };
 }
 
-/** Ajusta tamaño (manteniendo proporción) y posición para que la capa quede dentro de la zona. */
+/** Ajusta tamaño (manteniendo proporción) y posición: el centro de la capa queda siempre dentro de la zona. */
 export function fitLayer(layer: DesignLayer, spec: ZoneSpec, tiers: readonly PrintTier[]): DesignLayer {
   const aspect = layer.widthCm / layer.heightCm;
   const { maxW } = maxSize(spec, tiers, aspect);
@@ -58,18 +63,26 @@ export function fitLayer(layer: DesignLayer, spec: ZoneSpec, tiers: readonly Pri
   const widthCm = round(Math.min(maxW, Math.max(minW, layer.widthCm)));
   const heightCm = round(widthCm / aspect);
   const rotation = Math.round((((layer.rotation % 360) + 540) % 360) - 180);
-  // Caja que ocupa la imagen rotada: tiene que quedar entera dentro del área imprimible
-  const { width: boxW, height: boxH } = rotatedBox({ widthCm, heightCm, rotation });
-  const clamp = (value: number, box: number, total: number) =>
-    box >= total ? total / 2 : Math.min(total - box / 2, Math.max(box / 2, value));
-  return {
+  // La imagen puede pasarse del borde (se recorta), pero su centro no puede salir del área
+  const clamp = (value: number, total: number) => Math.min(total, Math.max(0, value));
+  let fitted: DesignLayer = {
     ...layer,
     widthCm,
     heightCm,
     rotation,
-    x: round(clamp(layer.x, boxW, spec.widthCm)),
-    y: round(clamp(layer.y, boxH, spec.heightCm)),
+    x: round(clamp(layer.x, spec.widthCm)),
+    y: round(clamp(layer.y, spec.heightCm)),
   };
+  // Lo que se imprime (la parte dentro del área) no puede superar el rango más grande
+  const tierMax = Math.max(...tiers.map((t) => t.maxSideCm));
+  for (let i = 0; i < 6 && Number.isFinite(tierMax); i++) {
+    const visible = visibleBox(fitted, spec);
+    const side = Math.max(visible.width, visible.height);
+    if (side <= tierMax) break;
+    const w = Math.max(minW, Math.floor(fitted.widthCm * (tierMax / side) * 10) / 10);
+    fitted = { ...fitted, widthCm: w, heightCm: round(w / aspect) };
+  }
+  return fitted;
 }
 
 export function newLayer(imageId: string, zone: ZoneId, spec: ZoneSpec, img: HTMLImageElement, tiers: readonly PrintTier[]): DesignLayer {

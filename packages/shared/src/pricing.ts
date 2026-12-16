@@ -1,8 +1,13 @@
-import type { DesignLayer, PrintTier } from "./design.ts";
+import type { DesignLayer, PrintTier, ProductZones, ZoneSpec } from "./design.ts";
+import { visibleBox } from "./fit.ts";
 
-/** Rango de tamaño de una capa: el más chico cuyo lado máximo cubra el lado mayor de la imagen. */
-export function tierFor(layer: Pick<DesignLayer, "widthCm" | "heightCm">, tiers: readonly PrintTier[]) {
-  const side = Math.max(layer.widthCm, layer.heightCm);
+/**
+ * Rango de tamaño de una capa: el más chico cuyo lado máximo cubra el lado mayor de lo que se imprime.
+ * Con la zona, cuenta solo la parte que cae dentro del área (lo que se pasa del borde se recorta).
+ */
+export function tierFor(layer: DesignLayer, tiers: readonly PrintTier[], spec?: Pick<ZoneSpec, "widthCm" | "heightCm">) {
+  const printed = spec ? visibleBox(layer, spec) : { width: layer.widthCm, height: layer.heightCm };
+  const side = Math.max(printed.width, printed.height);
   return [...tiers].sort((a, b) => a.maxSideCm - b.maxSideCm).find((tier) => side <= tier.maxSideCm + 1e-6);
 }
 
@@ -27,9 +32,10 @@ export function priceItem(
   layers: readonly DesignLayer[],
   tiers: readonly PrintTier[],
   quantity = 1,
+  zones?: ProductZones,
 ): PriceBreakdown {
   const lines = layers.map((layer) => {
-    const tier = tierFor(layer, tiers);
+    const tier = tierFor(layer, tiers, zones?.[layer.zone]);
     if (!tier) throw new PricingError(`La imagen ${layer.id} supera el tamaño máximo de impresión`);
     return { layerId: layer.id, tier: tier.code, price: tier.price };
   });

@@ -160,7 +160,7 @@ export function AdminOrderPage() {
                     {item.design.layers.map((layer) => {
                       const info = meta.get(layer.imageId);
                       const px = images.get(layer.imageId)?.naturalWidth ?? info?.width ?? undefined;
-                      const tier = tiers.data && tierFor(layer, tiers.data);
+                      const tier = tiers.data && tierFor(layer, tiers.data, item.product.zones[layer.zone]);
                       const quality = px ? printQuality(px, layer.widthCm) : undefined;
                       return (
                         <tr key={layer.id} className="border-t border-zinc-800 align-top">

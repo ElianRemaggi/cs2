@@ -1,4 +1,5 @@
-tshirt.glb: derivado de https://github.com/prashant3285/garment (shirt.glb) sin texturas.
+tshirt-cuello-redondo.glb: derivado de https://github.com/prashant3285/garment (shirt.glb) sin texturas,
+con el escote en V convertido a cuello redondo por scripts/round-neck.cjs.
 
 MIT License
 

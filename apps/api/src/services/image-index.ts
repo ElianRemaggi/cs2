@@ -22,11 +22,51 @@ export const CATEGORIES: Record<string, string> = {
   base_weapons: "Armas",
   pets: "Mascotas",
   keys: "Llaves",
+  map_graffiti: "Grafitis de mapas",
 };
+
+/** Categorías que no salen de CSGO-API sino de carpetas locales. */
+const LOCAL_CATEGORIES = new Set(["map_graffiti"]);
 
 export const dataDir = () => path.resolve(env.DATA_DIR);
 export const trackerStatic = () => path.join(dataDir(), "counter-strike-image-tracker/static");
 const apiDir = () => path.join(dataDir(), "CSGO-API/public/api/en");
+/** PNG de los grafitis de los mapas, exportados de los archivos del juego (nombre: "<mapa>__<textura>.png"). */
+export const mapGraffitiDir = () => path.join(dataDir(), "cs2-grafitis-mapas/color");
+
+const MAP_NAMES: Record<string, string> = {
+  de_overpass: "Overpass", de_mirage: "Mirage", de_cache: "Cache", de_inferno: "Inferno",
+  de_train: "Train", de_dust2: "Dust II", de_nuke: "Nuke", cs_italy: "Italy", decals: "Varios",
+};
+/** Nombres a mano para los que homenajean jugadas conocidas. */
+const GRAFFITI_NAMES: Record<string, string> = {
+  graffiti_molatov_defuse: "olofmeister · defuse entre las llamas",
+  graffiti_noscope_4k: "AWP con alas · noscope",
+};
+
+function mapGraffitiName(file: string) {
+  const [map, raw = map] = file.replace(/\.png$/i, "").split("__");
+  const base = raw.replace(/_(color|decal|trans)$/i, "");
+  const label = GRAFFITI_NAMES[base] ?? base
+    .replace(/^(overpass|train|inferno|italy|ch2|rush)_/i, "")
+    .replace(/^(graffiti|decalgraffiti)_?/i, "")
+    .replace(/_/g, " ")
+    .trim();
+  return `${MAP_NAMES[map] ?? map} · ${label || base}`;
+}
+
+async function mapGraffitiRows(): Promise<Row[]> {
+  const files = await readdir(mapGraffitiDir()).catch(() => [] as string[]);
+  return files.filter((f) => /\.png$/i.test(f)).map((file) => ({
+    id: `map_graffiti:${file.replace(/\.png$/i, "")}`,
+    name: mapGraffitiName(file),
+    category: "map_graffiti",
+    rarity: null,
+    color: null,
+    localPath: file,
+    remoteUrl: null,
+  }));
+}
 
 /** Misma normalización que la galería original: ruta de recurso sin prefijo ni extensión. */
 const cleanPath = (p: string) =>
@@ -81,6 +121,7 @@ export async function buildImageIndex() {
   const locals = await localByUrl();
   const rows = new Map<string, Row>();
   for (const category of Object.keys(CATEGORIES)) {
+    if (LOCAL_CATEGORIES.has(category)) continue;
     let data: unknown;
     try {
       data = JSON.parse(await readFile(path.join(apiDir(), category + ".json"), "utf8"));
@@ -103,6 +144,7 @@ export async function buildImageIndex() {
       });
     }
   }
+  for (const row of await mapGraffitiRows()) rows.set(row.id, row);
   if (!rows.size) {
     console.warn("Índice: no se encontraron imágenes; ¿están clonados los repos en DATA_DIR?");
     return { total: 0, created: 0, updated: 0 };

@@ -43,7 +43,7 @@ export function CartPage() {
   const priced = items.map((item) => {
     const product = products.data?.find((p) => p.id === item.design.productId);
     try {
-      return { item, product, price: product && tiers.data ? priceItem(product.basePrice, item.design.layers, tiers.data, item.quantity) : undefined };
+      return { item, product, price: product && tiers.data ? priceItem(product.basePrice, item.design.layers, tiers.data, item.quantity, product.zones) : undefined };
     } catch (err) {
       if (err instanceof PricingError) return { item, product, price: undefined, invalid: true };
       throw err;

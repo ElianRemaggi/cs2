@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Link, NavLink, Route, Routes } from "react-router";
 import { GalleryPage } from "./pages/GalleryPage";
+import { HomePage } from "./pages/HomePage";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { AdminPage } from "./pages/AdminPage";
 import { AdminOrderPage } from "./pages/AdminOrderPage";
@@ -33,7 +34,7 @@ export function App() {
             <NavLink to="/disenar" className={({ isActive }) => (isActive ? "text-zinc-100" : "")}>
               Diseñar
             </NavLink>
-            <NavLink to="/" end className={({ isActive }) => (isActive ? "text-zinc-100" : "")}>
+            <NavLink to="/galeria" className={({ isActive }) => (isActive ? "text-zinc-100" : "")}>
               Galería
             </NavLink>
             <NavLink to="/carrito" className={({ isActive }) => (isActive ? "text-zinc-100" : "")}>
@@ -50,7 +51,8 @@ export function App() {
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Suspense fallback={<p className="text-zinc-400">Cargando…</p>}>
         <Routes>
-          <Route path="/" element={<GalleryPage />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/galeria" element={<GalleryPage />} />
           <Route path="/disenar" element={<DesignPage />} />
           <Route path="/disenar/:slug" element={<DesignPage />} />
           <Route path="/admin" element={<AdminPage />} />

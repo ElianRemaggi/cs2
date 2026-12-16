@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { flushSync } from "react-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  priceItem, printQuality, tierFor, ZONE_LABELS, ZONES,
+  designLayerSchema, priceItem, printQuality, tierFor, ZONE_LABELS, ZONES,
   type DesignLayer, type PrintQuality, type ZoneId,
 } from "@remeras/shared";
 import { ShirtViewer } from "../components/ShirtViewer";
@@ -48,6 +48,7 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
   const glCanvas = useRef<HTMLCanvasElement>(null);
   const [added, setAdded] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [clipboard, setClipboard] = useState<DesignLayer | null>(readClipboard);
 
   const color = product.colors.find((c) => c.hex === draft.color) ?? product.colors[0];
   const spec = product.zones[zone]!;
@@ -62,7 +63,7 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
     })),
   });
   const names = new Map(meta.flatMap((q) => (q.data ? [[q.data.id, q.data.name] as const] : [])));
-  const price = priceItem(product.basePrice, layers, tiers);
+  const price = priceItem(product.basePrice, layers, tiers, 1, product.zones);
 
   useEffect(() => {
     if (picking) dialog.current?.showModal();
@@ -90,6 +91,56 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
       [copy[i], copy[j]] = [copy[j], copy[i]];
       return copy;
     });
+  }
+
+  function copy(layer: DesignLayer) {
+    setClipboard(layer);
+    sessionStorage.setItem(CLIPBOARD_KEY, JSON.stringify(layer));
+  }
+
+  /** Agrega copias de capas en una zona (ajustadas a su área) y selecciona la última. */
+  function insert(copies: DesignLayer[]) {
+    setError(undefined);
+    if (layers.length + copies.length > MAX_LAYERS) return setError(`Máximo ${MAX_LAYERS} imágenes por prenda.`);
+    const fitted = copies.map((l) => fitLayer({ ...l, id: crypto.randomUUID().slice(0, 8) }, product.zones[l.zone]!, tiers));
+    draft.setLayers((all) => [...all, ...fitted]);
+    const last = fitted[fitted.length - 1];
+    if (last) { setZone(last.zone); setSelectedId(last.id); }
+  }
+
+  /** Pega lo copiado en la zona abierta; si cae justo encima de otra igual, se corre 1 cm. */
+  function paste() {
+    if (!clipboard) return;
+    const overlaps = (l: DesignLayer) => l.zone === zone && l.imageId === clipboard.imageId && Math.abs(l.x - clipboard.x) < 0.5 && Math.abs(l.y - clipboard.y) < 0.5;
+    const shift = layers.some(overlaps) ? 1 : 0;
+    insert([{ ...clipboard, zone, x: clipboard.x + shift, y: clipboard.y + shift }]);
+  }
+
+  function duplicate(layer: DesignLayer) {
+    insert([{ ...layer, x: layer.x + 1, y: layer.y + 1 }]);
+  }
+
+  /**
+   * Copia las capas de una manga a la otra, espejadas: los moldes de las mangas son simétricos
+   * (en una el lado izquierdo del área es el frente y en la otra la espalda), así que se invierte
+   * la posición horizontal y la rotación. La imagen no se da vuelta, para que el texto se lea bien.
+   */
+  function mirrorSleeve(from: "sleeveLeft" | "sleeveRight") {
+    const to = from === "sleeveLeft" ? "sleeveRight" : "sleeveLeft";
+    const target = product.zones[to];
+    if (!target) return;
+    const source = layers.filter((l) => l.zone === from);
+    const kept = draft.layers.filter((l) => l.zone !== to);
+    if (kept.length + source.length > MAX_LAYERS) return setError(`Máximo ${MAX_LAYERS} imágenes por prenda.`);
+    setError(undefined);
+    const mirrored = source.map((l) => fitLayer(
+      { ...l, id: crypto.randomUUID().slice(0, 8), zone: to, x: target.widthCm - l.x, rotation: -l.rotation },
+      target,
+      tiers,
+    ));
+    draft.setLayers(() => [...kept, ...mirrored]);
+    setZone(to);
+    setSelectedId(undefined);
   }
 
   async function add(image: ImageSummary) {
@@ -192,7 +243,32 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
             onSelect={setSelectedId}
             onChange={update}
             onRemove={remove}
+            onCopy={copy}
+            onPaste={paste}
+            onDuplicate={duplicate}
           />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {(() => {
+              const selected = zoneLayers.find((l) => l.id === selectedId);
+              const tool = "rounded border border-zinc-700 px-2.5 py-1 text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 disabled:hover:bg-transparent";
+              return (
+                <>
+                  <button type="button" className={tool} disabled={!selected} onClick={() => selected && copy(selected)} title="Ctrl+C">Copiar</button>
+                  <button type="button" className={tool} disabled={!clipboard} onClick={paste}
+                    title={clipboard ? `Pegar en ${ZONE_LABELS[zone].toLowerCase()} (Ctrl+V)` : "Primero copiá un sticker"}>
+                    Pegar{clipboard ? ` en ${ZONE_LABELS[zone].toLowerCase()}` : ""}
+                  </button>
+                  <button type="button" className={tool} disabled={!selected} onClick={() => selected && duplicate(selected)} title="Ctrl+D">Duplicar</button>
+                  {(zone === "sleeveLeft" || zone === "sleeveRight") && zoneLayers.length > 0 && (
+                    <button type="button" className={tool} onClick={() => mirrorSleeve(zone)}
+                      title="Copia los stickers de esta manga a la otra, en espejo, reemplazando lo que tenga">
+                      Copiar espejado a la {zone === "sleeveLeft" ? "manga derecha" : "manga izquierda"}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-zinc-500">Área imprimible {spec.widthCm} × {spec.heightCm} cm. Arrastrá para mover, la esquina escala y el punto rota.</p>
             <button onClick={() => setPicking(true)} className="shrink-0 rounded bg-accent px-3 py-2 text-sm font-semibold text-zinc-950">
@@ -248,7 +324,7 @@ function Editor({ product, products, tiers }: { product: Product; products: Prod
               {layers.map((layer, index) => {
                 const img = images.get(layer.imageId);
                 const quality = img ? QUALITY[printQuality(img.naturalWidth, layer.widthCm)] : undefined;
-                const tier = tierFor(layer, tiers);
+                const tier = tierFor(layer, tiers, product.zones[layer.zone]);
                 const selected = layer.id === selectedId;
                 return (
                   <li
@@ -389,4 +465,16 @@ function AdminCatalogBox({ layers, design, snapshot }: {
       {save.error && <p className="text-red-400" role="alert">{save.error.message}</p>}
     </section>
   );
+}
+
+const CLIPBOARD_KEY = "remeras:portapapeles";
+
+/** Sticker copiado: se guarda en la pestaña para poder pegarlo en otra zona o prenda. */
+function readClipboard(): DesignLayer | null {
+  try {
+    const parsed = designLayerSchema.safeParse(JSON.parse(sessionStorage.getItem(CLIPBOARD_KEY) ?? "null"));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }

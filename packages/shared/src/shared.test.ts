@@ -41,14 +41,25 @@ test("escalado y calidad", () => {
   assert.equal(printQuality(128, 42), "low");
 });
 
-import { layerFits, rotatedBox } from "./index.ts";
+import { layerFits, rotatedBox, visibleBox } from "./index.ts";
 
-test("capa rotada dentro del área", () => {
+test("capa: puede pasarse del borde con el centro dentro del área", () => {
   const spec = { widthCm: 30, heightCm: 40, meshes: ["m"], uv: { u: 0, v: 0, width: 300, height: 400 } };
   const l = { ...layer("a", 20, 10), x: 15, y: 20 };
   assert.ok(layerFits(l, spec));
   const box = rotatedBox({ ...l, rotation: 90 });
   assert.ok(Math.abs(box.width - 10) < 1e-9 && Math.abs(box.height - 20) < 1e-9);
-  assert.ok(!layerFits({ ...l, x: 25 }, spec));
-  assert.ok(layerFits({ ...l, x: 25, rotation: 90 }, spec));
+  assert.ok(layerFits({ ...l, x: 25 }, spec), "se pasa del borde derecho: se recorta");
+  assert.ok(layerFits({ ...l, widthCm: 50, heightCm: 25 }, spec), "más grande que el área");
+  assert.ok(!layerFits({ ...l, x: 31 }, spec), "centro fuera del área");
+  assert.ok(!layerFits({ ...l, widthCm: 61, heightCm: 1 }, spec), "más del doble del área");
+});
+
+test("rango por la parte que se imprime", () => {
+  const spec = { widthCm: 30, heightCm: 40 };
+  const big = { ...layer("a", 50, 37.5), x: 15, y: 20 };
+  const v = visibleBox(big, spec);
+  assert.ok(Math.abs(v.width - 30) < 1e-9 && Math.abs(v.height - 37.5) < 1e-9);
+  assert.equal(tierFor(big, tiers, spec)?.code, "A3");
+  assert.equal(tierFor({ ...layer("b", 30, 20), x: 30, y: 10 }, tiers, spec)?.code, "A5", "media imagen fuera del área: se cobra 15 × 20 cm");
 });

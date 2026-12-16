@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { env } from "../env";
 import { prisma, type SourceImage } from "../db";
 import { notFound } from "../lib/http";
-import { trackerStatic } from "./image-index";
+import { mapGraffitiDir, trackerStatic } from "./image-index";
 
 const ALLOWED_HOSTS = [/(^|\.)steamstatic\.com$/, /^raw\.githubusercontent\.com$/, /(^|\.)steamcommunity\.com$/];
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -18,8 +18,8 @@ const MAX_BYTES = 15 * 1024 * 1024;
 const cacheDir = () => path.resolve(env.STORAGE_DIR, "cache/images");
 const inflight = new Map<string, Promise<Buffer>>();
 
-async function readLocal(rel: string) {
-  const root = await realpath(trackerStatic());
+async function readLocal(image: SourceImage, rel: string) {
+  const root = await realpath(image.category === "map_graffiti" ? mapGraffitiDir() : trackerStatic());
   const target = await realpath(path.join(root, rel));
   if (!target.startsWith(root + path.sep)) throw notFound();
   return readFile(target);
@@ -48,7 +48,7 @@ export async function imageFile(image: SourceImage): Promise<Buffer> {
   let job = inflight.get(image.id);
   if (!job) {
     job = (async () => {
-      const raw = image.localPath ? await readLocal(image.localPath) : image.remoteUrl ? await download(image.remoteUrl) : null;
+      const raw = image.localPath ? await readLocal(image, image.localPath) : image.remoteUrl ? await download(image.remoteUrl) : null;
       if (!raw) throw notFound();
       const { data, info } = await sharp(raw).png().toBuffer({ resolveWithObject: true });
       await mkdir(cacheDir(), { recursive: true });
