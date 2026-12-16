@@ -6,10 +6,12 @@ import { notFound } from "../lib/http";
 import { requireAdmin } from "../middleware/auth";
 import { onOrderPaid } from "../services/orders";
 import { adminCatalogRouter } from "./admin-catalog";
+import { adminPrintRouter } from "./admin-print";
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
 adminRouter.use("/catalog", adminCatalogRouter);
+adminRouter.use("/print", adminPrintRouter);
 
 const listSchema = z.object({
   status: z.enum(ORDER_STATUSES).optional(),
@@ -32,7 +34,7 @@ adminRouter.get("/orders", async (req, res) => {
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { items: { select: { quantity: true } } },
+      include: { items: { select: { quantity: true } }, batches: { select: { batchId: true }, orderBy: { batchId: "asc" } } },
     }),
     prisma.order.groupBy({ by: ["status"], _count: true }),
   ]);
@@ -42,6 +44,7 @@ adminRouter.get("/orders", async (req, res) => {
     orders: orders.map((o) => ({
       id: o.id, status: o.status, createdAt: o.createdAt, customerName: o.customerName, email: o.email,
       total: o.total, shipping: o.shipping, units: o.items.reduce((s, i) => s + i.quantity, 0),
+      batchIds: o.batches.map((b) => b.batchId),
     })),
   });
 });
@@ -54,9 +57,10 @@ adminRouter.get("/orders/:id", async (req, res) => {
     where: { id: idSchema.parse(req.params.id) },
     include: {
       items: {
-        include: { product: { select: { name: true, modelUrl: true, zones: true, colors: true } }, printFiles: true },
+        include: { product: { select: { name: true, modelUrl: true, zones: true, colors: true } } },
         orderBy: { id: "asc" },
       },
+      batches: { select: { batchId: true }, orderBy: { batchId: "asc" } },
     },
   });
   if (!order) throw notFound("Pedido no encontrado");
@@ -65,7 +69,14 @@ adminRouter.get("/orders/:id", async (req, res) => {
     where: { id: { in: imageIds } },
     select: { id: true, name: true, category: true, width: true, height: true },
   });
-  res.json({ ...order, images });
+  const { batches, items, ...data } = order;
+  res.json({
+    ...data,
+    batchIds: batches.map((b) => b.batchId),
+    // Las medidas se leen con las zonas que tenía el producto al comprar
+    items: items.map((i) => ({ ...i, product: { ...i.product, zones: i.zones ?? i.product.zones } })),
+    images,
+  });
 });
 
 const updateSchema = z.object({

@@ -10,6 +10,7 @@ import { OrderPage } from "./pages/OrderPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CatalogItemPage } from "./pages/CatalogItemPage";
 import { AdminCatalogPage } from "./pages/AdminCatalogPage";
+import { AdminBatchPage } from "./pages/AdminBatchPage";
 import { useCart } from "./lib/cart";
 import { useAdmin } from "./lib/admin";
 
@@ -22,7 +23,7 @@ export function App() {
   const admin = useAdmin();
   return (
     <div className="min-h-screen">
-      <header className="border-b border-zinc-800">
+      <header className="border-b border-zinc-800 print:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           <Link to="/" className="text-lg font-bold">
             Remeras <span className="text-accent">CS2</span>
@@ -58,6 +59,7 @@ export function App() {
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/admin/pedidos/:id" element={<AdminOrderPage />} />
+          <Route path="/admin/tandas/:id" element={<AdminBatchPage />} />
           <Route path="/admin/catalogo/:id" element={<AdminCatalogPage />} />
           <Route path="/catalogo" element={<CatalogPage />} />
           <Route path="/catalogo/:slug" element={<CatalogItemPage />} />

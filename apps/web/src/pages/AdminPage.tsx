@@ -4,6 +4,7 @@ import { ZONE_LABELS, ZONES } from "@remeras/shared";
 import { api, money, type PrintTier, type Product } from "../lib/api";
 import { useAdmin } from "../lib/admin";
 import { AdminOrders } from "../components/AdminOrders";
+import { AdminPrint } from "../components/AdminPrint";
 import { adminCatalog } from "../lib/catalog";
 
 export function AdminPage() {
@@ -31,6 +32,8 @@ export function AdminPage() {
       </div>
 
       <AdminOrders />
+
+      <AdminPrint />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

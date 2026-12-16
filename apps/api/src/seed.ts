@@ -62,9 +62,9 @@ const FRONT_TOP = -320; // 2,8 cm bajo el cuello (centro del escote en v≈-348)
 const BACK_TOP = -320; // 3 cm bajo el cuello de la espalda (v≈-350)
 const tshirtZones = (frontW: number): ProductZones => ({
   // hasta 5 cm sobre el ruedo del frente (v≈291)
-  front: { widthCm: frontW / 10, heightCm: 56, meshes: ["37"], uv: { u: -frontW / 2, v: FRONT_TOP, width: frontW, height: 560 } },
+  front: { widthCm: frontW / 10, heightCm: 56, collarOffsetCm: 2.8, meshes: ["37"], uv: { u: -frontW / 2, v: FRONT_TOP, width: frontW, height: 560 } },
   // 60 cm: el máximo de zoneSpecSchema (el ruedo de la espalda está en v≈350)
-  back: { widthCm: frontW / 10, heightCm: 60, meshes: ["7"], uv: { u: -frontW / 2, v: BACK_TOP, width: frontW, height: 600 } },
+  back: { widthCm: frontW / 10, heightCm: 60, collarOffsetCm: 3, meshes: ["7"], uv: { u: -frontW / 2, v: BACK_TOP, width: frontW, height: 600 } },
   sleeveLeft: { widthCm: 10, heightCm: 10, meshes: ["36"], uv: { u: -50, v: -70, width: 100, height: 100 } },
   sleeveRight: { widthCm: 10, heightCm: 10, meshes: ["39"], uv: { u: -50, v: -70, width: 100, height: 100 } },
 });
@@ -118,9 +118,28 @@ async function migrateZones() {
   }
 }
 
+/** Completa la distancia al cuello en los productos que tienen las áreas actuales pero se crearon sin ese dato. */
+async function addCollarOffsets() {
+  for (const product of exampleProducts) {
+    const row = await prisma.product.findUnique({ where: { slug: product.slug } });
+    if (!row) continue;
+    const zones = structuredClone(row.zones) as ProductZones;
+    let changed = false;
+    for (const zone of ["front", "back"] as const) {
+      const current = zones[zone];
+      const known = product.zones[zone];
+      if (!current || !known || current.collarOffsetCm !== undefined || current.uv.v !== known.uv.v) continue;
+      current.collarOffsetCm = known.collarOffsetCm;
+      changed = true;
+    }
+    if (changed) await prisma.product.update({ where: { id: row.id }, data: { zones } });
+  }
+}
+
 /** Crea los productos de ejemplo; si existen pero todavía no tienen modelo 3D, les asigna el genérico. */
 async function seedProducts() {
   await migrateZones();
+  await addCollarOffsets();
   const legacy = await prisma.product.updateMany({ where: { modelUrl: { in: LEGACY_MODEL_URLS } }, data: { modelUrl: MODEL_URL } });
   if (legacy.count) console.log(`${legacy.count} productos pasados al modelo ${MODEL_URL}`);
   for (const product of exampleProducts) {

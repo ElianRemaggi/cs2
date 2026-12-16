@@ -4,3 +4,12 @@
   --color-accent: #f5a524;
   --font-sans: "Inter", system-ui, sans-serif;
 }
+
+/* La hoja de armado se imprime sobre papel blanco */
+@media print {
+  :root,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

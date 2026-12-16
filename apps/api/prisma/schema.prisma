@@ -135,6 +135,7 @@ model Order {
   paidAt        DateTime?   @map("paid_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
   items         OrderItem[]
+  batches       PrintBatchOrder[]
 
   @@index([status, createdAt])
   @@map("orders")
@@ -153,42 +154,78 @@ model OrderItem {
   /// PriceBreakdown de shared
   price      Json
   unitPrice  Int         @map("unit_price")
-  printFiles PrintFile[]
+  /// Copia de las zonas del producto al comprar: si después cambian, las medidas del pedido no se mueven
+  zones      Json?
+  printPieces PrintPiece[]
 
   @@map("order_items")
 }
 
-enum PrintFileKind {
-  LAYER
-  MOCKUP
-}
-
-enum PrintFileStatus {
+enum PrintBatchStatus {
   PENDING
+  PROCESSING
   READY
   FAILED
 }
 
-/// Archivos que genera el worker: PNG por capa listo para imprimir y mockups
-model PrintFile {
-  id          Int             @id @default(autoincrement())
-  orderItemId Int             @map("order_item_id")
-  orderItem   OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-  kind        PrintFileKind
-  layerId     String?         @map("layer_id")
-  zone        String?
-  status      PrintFileStatus @default(PENDING)
-  path        String?
-  widthPx     Int?            @map("width_px")
-  heightPx    Int?            @map("height_px")
-  widthCm     Float?          @map("width_cm")
-  heightCm    Float?          @map("height_cm")
-  dpi         Int?
-  upscale     Int?
-  error       String?
-  createdAt   DateTime        @default(now()) @map("created_at")
+/// Tanda de impresión: las estampas de varios pedidos acomodadas en planchas. La procesa el worker
+model PrintBatch {
+  id         Int               @id @default(autoincrement())
+  status     PrintBatchStatus  @default(PENDING)
+  /// 0 a 100
+  progress   Int               @default(0)
+  step       String?
+  error      String?
+  /// printSettingsSchema de shared al momento de crearla
+  settings   Json
+  /// [{ file, preview, widthPx, heightPx, widthCm, lengthCm, bytes, pieces }]
+  sheets     Json?
+  createdAt  DateTime          @default(now()) @map("created_at")
+  finishedAt DateTime?         @map("finished_at")
+  orders     PrintBatchOrder[]
+  pieces     PrintPiece[]
 
-  @@map("print_files")
+  @@index([status])
+  @@map("print_batches")
+}
+
+model PrintBatchOrder {
+  batchId Int        @map("batch_id")
+  batch   PrintBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  orderId Int        @map("order_id")
+  order   Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, orderId])
+  @@index([orderId])
+  @@map("print_batch_orders")
+}
+
+/// Una estampa: las imágenes de una zona que se tocan, recortadas a lo que se ve
+model PrintPiece {
+  id          Int        @id @default(autoincrement())
+  batchId     Int        @map("batch_id")
+  batch       PrintBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  orderItemId Int        @map("order_item_id")
+  orderItem   OrderItem  @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  zone        String
+  /// Número dentro de la zona, desde 1
+  number      Int
+  layerIds    String[]   @map("layer_ids")
+  copies      Int
+  /// Esquina superior izquierda dentro del área imprimible
+  xCm         Float      @map("x_cm")
+  yCm         Float      @map("y_cm")
+  widthCm     Float      @map("width_cm")
+  heightCm    Float      @map("height_cm")
+  widthPx     Int        @map("width_px")
+  heightPx    Int        @map("height_px")
+  /// Resolución de la peor imagen antes de agrandarla
+  sourceDpi   Int        @map("source_dpi")
+  upscale     Int
+  file        String
+
+  @@index([batchId])
+  @@map("print_pieces")
 }
 
 model AdminUser {

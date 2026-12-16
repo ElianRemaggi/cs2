@@ -29,6 +29,8 @@ export const zoneSpecSchema = z.object({
   heightCm: z.number().positive().max(60),
   meshes: z.array(z.string().min(1)).min(1),
   uv: uvRectSchema,
+  /** Distancia del cuello al borde de arriba del área, para ubicar las estampas al plancharlas */
+  collarOffsetCm: z.number().min(0).max(30).optional(),
 });
 export type ZoneSpec = z.infer<typeof zoneSpecSchema>;
 

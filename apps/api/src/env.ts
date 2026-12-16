@@ -11,6 +11,10 @@ const schema = z.object({
   DATA_DIR: z.string().default("../../.."),
   /** Archivos generados (caché de imágenes, archivos de impresión, mockups) */
   STORAGE_DIR: z.string().default("../../storage"),
+  /** Carpeta con los modelos de reescalado (.onnx) */
+  MODELS_DIR: z.string().default("models"),
+  /** Núcleos que usa el reescalado; 0 = todos */
+  UPSCALE_THREADS: z.coerce.number().int().min(0).default(0),
   /** Reconstruye el índice de imágenes al arrancar */
   INDEX_ON_START: z.stringbool().default(true),
   /** URL pública de la tienda (para volver de Mercado Pago y recibir sus notificaciones) */

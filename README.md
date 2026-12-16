@@ -2,7 +2,7 @@
 
 Tienda de remeras personalizadas con imágenes de Counter-Strike 2. El cliente elige prenda, color y talle, pega imágenes de la galería en frente, espalda y mangas (editor 3D), paga con Mercado Pago y el admin recibe los archivos listos para imprimir.
 
-Estado: **fase 1 (base)** — índice de imágenes, galería, productos y rangos de impresión de ejemplo, login de admin.
+Estado: tienda con editor 3D, catálogo, carrito, pedidos y planchas de impresión. Falta editar productos y precios desde el admin, los emails y Andreani.
 
 ## Estructura
 
@@ -14,6 +14,16 @@ scripts/         clone-repos.js: clona las fuentes de datos en la carpeta superi
 ```
 
 Las imágenes salen de [CSGO-API](https://github.com/ByMykel/CSGO-API) (nombres, rareza, URL) y de [counter-strike-image-tracker](https://github.com/ByMykel/counter-strike-image-tracker) (archivos locales). Al arrancar, la API indexa ambos en la tabla `source_images`. Cada imagen se sirve desde `/api/images/:id/file` en PNG; las remotas se descargan una vez y quedan en caché en `STORAGE_DIR`.
+
+## Impresión
+
+En `/admin` se marcan pedidos pagados y **Armar plancha** crea una tanda. El worker (`apps/api/src/worker.ts`) la procesa:
+
+1. Agranda las imágenes chicas con Real-ESRGAN en CPU (`apps/api/models`, ×4 o ×16) y guarda el resultado en `STORAGE_DIR/cache/upscaled`.
+2. Arma cada zona con las medidas del editor. Las imágenes que se tocan salen en una pieza; las demás, separadas.
+3. Acomoda las piezas en planchas PNG transparentes a 300 dpi (58 × hasta 500 cm, configurable en el admin) en `STORAGE_DIR/print/<tanda>`.
+
+Los modelos se convirtieron a ONNX con `scripts/export-onnx.py`.
 
 ## Desarrollo
 
@@ -27,6 +37,7 @@ cp apps/api/.env.example apps/api/.env
 npm run db:migrate -w @remeras/api
 npm run db:seed -w @remeras/api
 npm run dev            # API :4100, web http://localhost:5175
+npm run worker -w @remeras/api   # en otra terminal: procesa las tandas de impresión
 npm test               # tests de packages/shared
 ```
 
@@ -38,6 +49,6 @@ docker compose up -d --build
 docker compose logs -f app
 ```
 
-Compose levanta `db`, `app` (API + web en el puerto 3000, publicado solo en `127.0.0.1:${APP_PORT}`) y `cloudflared`, que publica la app en el dominio del túnel. Al arrancar, la app aplica migraciones y un seed idempotente (admin, rangos de impresión y productos de ejemplo).
+Compose levanta `db`, `app` (API + web en el puerto 3000, publicado solo en `127.0.0.1:${APP_PORT}`), `worker` (planchas de impresión) y `cloudflared`, que publica la app en el dominio del túnel. Al arrancar, la app aplica migraciones y un seed idempotente (admin, rangos de impresión y productos de ejemplo).
 
 Los precios y las zonas de los productos de ejemplo son provisorios: se reemplazan por los reales desde el admin (fase 5).

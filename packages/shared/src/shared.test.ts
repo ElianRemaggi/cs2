@@ -34,8 +34,9 @@ test("precio: base + rangos × cantidad", () => {
 
 test("escalado y calidad", () => {
   assert.equal(upscaleFactor(512, 4), 1);
-  assert.equal(upscaleFactor(512, 8), 2);
+  assert.equal(upscaleFactor(512, 8), 4);
   assert.equal(upscaleFactor(512, 29.7), 4);
+  assert.equal(upscaleFactor(256, 29.7), 16, "×4 deja 88 dpi: hace falta otra pasada");
   assert.equal(printQuality(512, 8), "ok");
   assert.equal(printQuality(512, 29.7), "upscale");
   assert.equal(printQuality(128, 42), "low");
@@ -62,4 +63,57 @@ test("rango por la parte que se imprime", () => {
   assert.ok(Math.abs(v.width - 30) < 1e-9 && Math.abs(v.height - 37.5) < 1e-9);
   assert.equal(tierFor(big, tiers, spec)?.code, "A3");
   assert.equal(tierFor({ ...layer("b", 30, 20), x: 30, y: 10 }, tiers, spec)?.code, "A5", "media imagen fuera del área: se cobra 15 × 20 cm");
+});
+
+import { nest, type NestItem, type NestSheet } from "./index.ts";
+
+/** Dentro de la plancha, sin superponerse y con la separación pedida. */
+function checkSheets(sheets: NestSheet[], items: NestItem[], width: number, maxLength: number, gap: number) {
+  const placed = sheets.flatMap((s) => s.placements);
+  assert.deepEqual(placed.map((p) => p.id).sort(), items.map((i) => i.id).sort(), "todas las piezas, una vez");
+  for (const sheet of sheets) {
+    assert.ok(sheet.length <= maxLength);
+    assert.equal(sheet.length, Math.max(...sheet.placements.map((p) => p.y + p.height)), "largo justo");
+    sheet.placements.forEach((a, i) => {
+      const item = items.find((it) => it.id === a.id)!;
+      assert.deepEqual([a.width, a.height], a.rotated ? [item.height, item.width] : [item.width, item.height]);
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= width);
+      for (const b of sheet.placements.slice(i + 1)) {
+        const apart = a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x || a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y;
+        assert.ok(apart, `${a.id} y ${b.id} se pisan`);
+      }
+    });
+  }
+}
+
+test("plancha: muchas piezas sin pisarse, con buen aprovechamiento", () => {
+  let seed = 7;
+  const rnd = (min: number, max: number) => min + ((seed = (seed * 16807) % 2147483647) % (max - min + 1));
+  const items = Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, width: rnd(400, 3500), height: rnd(400, 4000) }));
+  const sheets = nest(items, { width: 6850, maxLength: 59055, gap: 118 });
+  checkSheets(sheets, items, 6850, 59055, 118);
+  const used = items.reduce((s, i) => s + i.width * i.height, 0);
+  const total = sheets.reduce((s, x) => s + x.length * 6850, 0);
+  assert.ok(used / total > 0.75, `aprovechamiento ${(used / total).toFixed(2)}`);
+});
+
+test("plancha: gira lo que no entra derecho y rechaza lo que no entra de ninguna forma", () => {
+  const items = [{ id: "a", width: 60, height: 30 }];
+  const [sheet] = nest(items, { width: 58, maxLength: 500, gap: 1 });
+  assert.equal(sheet.placements[0].rotated, true);
+  assert.equal(sheet.length, 60);
+  assert.throws(() => nest([{ id: "b", width: 60, height: 59 }], { width: 58, maxLength: 500, gap: 1 }), /no entra/);
+});
+
+test("plancha: pasa a otra cuando supera el largo máximo", () => {
+  const items = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, width: 50, height: 90 }));
+  const sheets = nest(items, { width: 58, maxLength: 500, gap: 1 });
+  checkSheets(sheets, items, 58, 500, 1);
+  assert.equal(sheets.length, 3);
+});
+
+test("plancha: dos iguales entran una al lado de la otra", () => {
+  const items = [{ id: "a", width: 28, height: 40 }, { id: "b", width: 28, height: 40 }];
+  assert.equal(nest(items, { width: 58, maxLength: 500, gap: 1 })[0].length, 40);
+  assert.deepEqual(nest([], { width: 58, maxLength: 500, gap: 1 }), []);
 });

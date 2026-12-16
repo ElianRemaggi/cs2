@@ -28,6 +28,7 @@ type AdminOrder = {
   total: number;
   trackingCode: string | null;
   mpPaymentId: string | null;
+  batchIds: number[];
   items: {
     id: number;
     design: Design;
@@ -86,6 +87,7 @@ export function AdminOrderPage() {
         <h1 className="text-2xl font-bold">Pedido #{o.id}</h1>
         <StatusBadge status={o.status} />
         <span className="text-sm text-zinc-400">{formatDate(o.createdAt)}{o.paidAt ? ` · pagado ${formatDate(o.paidAt)}` : ""}</span>
+        {o.batchIds.map((b) => <Link key={b} to={`/admin/tandas/${b}`} className="text-sm text-accent underline">Tanda #{b}</Link>)}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -186,7 +188,7 @@ export function AdminOrderPage() {
                 <p className="pt-2 text-xs text-zinc-500">
                   Las posiciones se miden desde la esquina superior izquierda del área imprimible de cada zona
                   ({item.product.zones.front ? `frente ${item.product.zones.front.widthCm} × ${item.product.zones.front.heightCm} cm` : ""}).
-                  Los archivos listos para imprimir (escalados a 300 dpi) llegan en la fase 4.
+                  Los archivos listos para imprimir se generan desde el panel: marcá el pedido y tocá “Armar plancha”.
                 </p>
               </div>
             </div>

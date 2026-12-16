@@ -4,6 +4,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -
 WORKDIR /app
 # prisma.config.ts exige DATABASE_URL incluso para `prisma generate`
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
+# El reescalado corre en CPU: no hace falta bajar las librerías de CUDA (~300 MB)
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/prisma.config.ts apps/api/
@@ -13,16 +15,19 @@ COPY packages/shared/package.json packages/shared/
 RUN npm ci
 
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev \
+  && rm -rf node_modules/onnxruntime-node/bin/napi-v*/darwin node_modules/onnxruntime-node/bin/napi-v*/win32
 
 # ---------- runtime ----------
 FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# fontconfig y DejaVu: etiquetas de las planchas de impresión
+RUN apt-get update && apt-get install -y --no-install-recommends openssl fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     PORT=3000 \
     WEB_DIST=/app/apps/web/dist \
     DATA_DIR=/data \
-    STORAGE_DIR=/storage
+    STORAGE_DIR=/storage \
+    ORT_DISABLE_TELEMETRY=1
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 RUN mkdir -p /storage && chown node:node /storage

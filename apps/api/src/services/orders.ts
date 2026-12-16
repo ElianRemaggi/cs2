@@ -89,6 +89,7 @@ export async function createOrder(input: CheckoutInput) {
           quantity: item.quantity,
           price: price as unknown as object,
           unitPrice: price.unit,
+          zones: product.zones as object,
         })),
       },
     },
@@ -96,7 +97,7 @@ export async function createOrder(input: CheckoutInput) {
   });
 }
 
-/** Se llama una sola vez cuando el pedido pasa a pagado. En la fase 4 encola los archivos de impresión. */
+/** Se llama una sola vez cuando el pedido pasa a pagado. Las estampas se arman después, por tanda, desde el admin. */
 export async function onOrderPaid(orderId: number) {
   console.log(`Pedido #${orderId} pagado`);
 }
